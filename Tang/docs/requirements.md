@@ -3,10 +3,10 @@
 Sources: Pipe_Detector_App_Documentation_Capstone.pdf, "Update งานเพิ่มเติม" doc (05/11/2026), Plan sheet.
 
 ## Core (from project doc)
-- [ ] Capture or upload photos of steel pipe stacks
-- [ ] Show detection + count result
-- [ ] User confirms and submits
-- [ ] Send data to backend / company DB over REST (JSON, HTTPS)
+- [x] Capture or upload photos of steel pipe stacks (= demo item 1 PASS 2026-11-09; ticked 2026-12-01)
+- [x] Show detection + count result (mock detector; = demo items 2 + 3 PASS 2026-11-09; ticked 2026-12-01)
+- [x] User confirms and submits (`POST /api/counts/{batch_id}/confirm` + Result page; = demo item 5 PASS 2026-11-09 in memory mode; also works against real Supabase (live smoke 2026-12-01); ticked 2026-12-01)
+- [ ] Send data to backend / company DB over REST (JSON, HTTPS) (REST to own API works, live Supabase passed 2026-12-01; company DB and HTTPS not done)
 
 ## Professor requests
 - [ ] P1 Pre-capture guidance: move closer, more/less light, nothing blocking the camera (v1 done 2026-11-09: brightness + blur check only)
@@ -18,7 +18,7 @@ Sources: Pipe_Detector_App_Documentation_Capstone.pdf, "Update งานเพ�
 - [ ] P7 Log every problem for the report -> `docs/problem-log.md`
 
 ## Demo scope (30 Nov, mock detector)
-All 7 demo items working with the mock detector (2026-11-09); real-DB end-to-end pending Supabase migrations + keys.
+All 7 demo items working with the mock detector (2026-11-09); 2026-12-01: main's 3 migrations applied to Supabase "Capstone"; live smoke test against it passed 2026-12-01 (`plans/merge-api.md`).
 1. [x] Multi-image capture/upload with per-image status (P3) (PASS 2026-11-09)
 2. [x] Mock API returns count + boxes + crop box per image (PASS 2026-11-09)
 3. [x] Result screen: cropped image, boxes, count (P4) (PASS 2026-11-09)
@@ -27,7 +27,7 @@ All 7 demo items working with the mock detector (2026-11-09); real-DB end-to-end
 6. [x] Guidance v1: brightness + blur check before upload (P1) (PASS 2026-11-09)
 7. [x] Compression v1 on upload, original vs compressed size shown (P5) (PASS 2026-11-09)
 
-UI: 4-page dark UI (Login, Processing, Result, Dashboard) complete and verified against mocked API on 2026-11-09; remaining before 30 Nov: apply Supabase migrations + keys, manual end-to-end on real DB, demo-room checks (projector contrast, offline fonts).
+UI: 4-page dark UI (Login, Processing, Result, Dashboard) complete and verified against mocked API on 2026-11-09; remaining: ~~apply Supabase migrations~~ (done 2026-12-01), keys, manual end-to-end on real DB, demo-room checks (projector contrast, offline fonts).
 
 ## Backlog (after 30 Nov)
 - Real model integration, push to company DB, auth, panorama, SSIM/PSNR benchmark report, usability test
