@@ -132,8 +132,35 @@ describe('Dashboard', () => {
     expect(variance[1]).toMatch(/Variance\+2$/)
     expect(variance[2]).toMatch(/Variance—$/)
     expect(within(rows[0]).getByTestId('recent-do')).toHaveTextContent('DX1')
-    expect(within(rows[2]).getByTestId('recent-do')).toHaveTextContent('—')
+    expect(within(rows[2]).getByTestId('recent-do')).toHaveTextContent('ยังไม่ยืนยัน · Not confirmed yet')
     expect(screen.getByTestId('kpi-failed-icon')).not.toHaveAttribute('data-alarm')
+  })
+
+  it('row click / DO button opens the batch details; Esc and the backdrop close it, focus returns', async () => {
+    const user = userEvent.setup()
+    const items = [rec('b2', { do_number: 'DX2', actual_amount: 122, variance: 2, status: 'confirmed', flagged: true, notes: 'ซ่อน 2 ท่อ\nแถวหลัง', confirmed_at: new Date().toISOString() }), rec('b3')]
+    stubApi({ stats: wire(3, 2, 0.5, 0), items })
+    renderIt()
+    const rows = await screen.findAllByTestId('recent-row')
+    await user.click(within(rows[0]).getAllByRole('cell')[4]) // any cell: the Model column
+    const dlg = screen.getByRole('dialog', { name: /Batch details.*DX2/ })
+    expect(within(dlg).getByTestId('status-chip')).toHaveTextContent('Flagged')
+    expect(dlg).toHaveTextContent('+2')
+    expect(dlg).toHaveTextContent('ซ่อน 2 ท่อ')
+    expect(dlg).toHaveTextContent('b2')
+    expect(within(dlg).getByRole('button', { name: /Close/ })).toHaveFocus()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    // Keyboard way in: the DO button. A draft has no DO yet.
+    const open = within(rows[1]).getByRole('button', { name: /Open batch ยังไม่ยืนยัน/ })
+    open.focus()
+    await user.keyboard('{Enter}')
+    const draft = screen.getByRole('dialog', { name: /Not confirmed yet/ })
+    expect(draft).toHaveTextContent(/Actual.*—/)
+    await user.click(screen.getByTestId('batch-backdrop'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(open).toHaveFocus()
   })
 
   it('negative variance keeps its sign', async () => {
@@ -260,6 +287,27 @@ describe('Dashboard', () => {
       renderIt()
       expect(await screen.findByTestId('mva-empty')).toHaveTextContent('Nothing confirmed yet')
       expect(screen.queryByTestId('table-mva')).not.toBeInTheDocument()
+    })
+
+    it('model vs actual with 1-2 batches is a plain list (no plot, no legend), still with its table', async () => {
+      stubApi({ stats: wire(12, 40, 0.25, 0), items: THREE, daily: WEEK, confirmed: CONF10.slice(8) })
+      renderIt()
+      const list = await screen.findByTestId('mva-list')
+      const items = within(list).getAllByRole('listitem')
+      expect(items).toHaveLength(2)
+      expect(items[0]).toHaveTextContent('DX1โมเดล Model 81จริง Actual 810') // oldest first, like the plot
+      expect(items[1]).toHaveTextContent(/^DX2/)
+      expect(screen.queryByRole('list', { name: /Legend|คำอธิบาย/ })).toBeNull()
+      expect(cells(screen.getByTestId('table-mva'))).toHaveLength(2)
+    })
+
+    it('1-2 confirmed batches: rate trend is a sentence, not a lone 100% dot; the KPI says how few', async () => {
+      const two = WEEK.map((d, i) => (i === 6 ? d : { ...d, confirmed: 0, corrected: 0, correction_rate: null }))
+      two[6] = { ...two[6], confirmed: 2, corrected: 2, correction_rate: 1 }
+      stubApi({ stats: { ...wire(3, 2, 1, 0) }, items: THREE, daily: two, confirmed: CONF10.slice(8) })
+      renderIt()
+      expect(await screen.findByTestId('rate-few')).toHaveTextContent('So far 100% corrected (2 of 2 batches)')
+      expect(screen.getByTestId('kpi-correction')).toHaveTextContent('From only 2 batches, too few to judge')
     })
 
     it('hidden in the empty state, and no chart requests are made', async () => {

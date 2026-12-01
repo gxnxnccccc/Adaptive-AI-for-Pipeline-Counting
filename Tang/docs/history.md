@@ -2,6 +2,28 @@
 
 Short update log so any session can continue. Details live in plans, decisions, and the problem log.
 
+## 2026-11-25 (Wed)
+**Done**
+- Login crew v4: Tang's 5 character prompts integrated (designer-toy style; Tang centre front with crossed arms + glowing headphones; Opor with laptop glow + backpack; Hymm in a varsity jacket with key; Game with racket + forgotten shuttlecock; Guy sitting with his laptop). Each member's 4 prompt expressions are wired to the 5 login states; idle tails, glow and key move. Prompts saved word for word: `docs/design/character-prompts.md`; sheet of all states: `docs/design/img/login-v4-crew-expressions.png`.
+**Next**
+- Tang: reopen the SPDS shortcut and check the crew. After this, freeze features and rehearse the 30 Nov demo.
+
+## 2026-11-24 (Mon)
+**Done**
+- 12 screen-review fixes (toast at the bottom, old messages cleared after detection, "review first" instead of a greyed picker, Photo OK chip, to-check labels say this photo / all photos, crop view fits added boxes, duplicate DO warns once, little-data rule for the rate trend + KPI, Login: one error place, no build stamp on phones, Forgot line aligned, 100% label not clipped).
+- Processing: liquid glass menu pill (sidebar + phone tabs), files scatter across the drop zone on hover, camera rises + flashes before the live view.
+- Login v3: animal crew from Tang's sheets (panther, wolf, gorilla, fox, raccoon; names removed), headline "Adaptive AI for Pipeline Counting" in a bold condensed font (Anton now, Sublime when installed), blob button with seigaiha waves.
+- Dashboard: glassmorphism (translucent cards on a blue-and-white backdrop, KPI cards lift on hover).
+**Next**
+- Tang: try everything on the SPDS shortcut; install Sublime on the demo PC if the licence is bought. Stop adding features: rehearse the 30 Nov demo.
+
+## 2026-11-17 (Mon)
+**Done**
+- Design-week "What to fix" built: Login crew gap + small build stamp, duplicate photos skipped, quiet compression line, numbered thumbnails, Cancel as a text link, Draft = "Not confirmed yet", model-vs-actual list under 3 batches. 8 screen specs in `docs/design/screens/` (KPI delta left for Later, no Figma).
+- Tang opens the app with ONE Desktop shortcut "SPDS" (`demo/make-shortcut.bat`); `SPDS.exe` and the exe build scripts removed.
+- All 6 remaining design-week Demo items built: crew jump on correct login, P1 photo tips card (good/bad examples), green "photo OK" chip, zoom/pan on the result photo, keys Z (undo) / N (next box to check), Recent row -> batch details dialog. Checks: 226 vitest, tsc, eslint, 99 pytest, browser run desktop + phone with 0 console errors.
+- Debug pass: fixed the Dashboard React key error (`ScanLens` icon); tests now fail on any `console.error` (fixed 10 hidden `act()` warnings). Checks: web tsc + eslint + 208 vitest + build, api 99 pytest, browser click-through desktop + phone with 0 console errors / failed requests / sideways scroll.
+
 ## 2026-11-16 (Sun)
 **Done**
 - UI review (screens at 1280 + 375) -> fixed: struck-through "Forgot?", Result phone order, silent disabled Submit, "03/04" tags, sidebar subtitle wrap, placeholder contrast.

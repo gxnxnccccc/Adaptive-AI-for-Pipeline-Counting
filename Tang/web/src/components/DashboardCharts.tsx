@@ -51,7 +51,7 @@ function Card({ id, title, aside, legend, note, table, children }: {
   children: ReactNode
 }) {
   return (
-    <article aria-labelledby={`${id}-t`} className="flex min-w-0 flex-col rounded-card border border-line bg-surface shadow-card">
+    <article aria-labelledby={`${id}-t`} className="flex min-w-0 flex-col glass-card rounded-card">
       <div className="flex items-start justify-between gap-2.5 px-4 pt-4 pb-1">
         <h2 id={`${id}-t`} className="flex flex-col text-base leading-snug font-bold">
           <span>{title.th}</span>
@@ -201,7 +201,7 @@ function RateLine({ points }: { points: DayPoint[] }) {
   }
   return (
     <ResponsiveContainer width="100%" height={H} initialDimension={{ width: 320, height: H }}>
-      <LineChart data={data} margin={{ top: 24, right: 12, bottom: 0, left: 0 }} {...a11y(t.chartRate)}>
+      <LineChart data={data} margin={{ top: 36, right: 12, bottom: 0, left: 0 }} {...a11y(t.chartRate)}>
         <CartesianGrid vertical={false} stroke={C.grid} />
         <XAxis dataKey="date" interval={0} height={42} tickLine={false} axisLine={{ stroke: C.base }} tick={dayTickOf(points)} padding={{ left: 16, right: 16 }} />
         <YAxis width={44} domain={[0, max]} ticks={ticks} tickFormatter={(v: number) => `${v}%`} tickLine={false} axisLine={false} tick={axisTick} />
@@ -315,6 +315,29 @@ function ModelVsActual({ rows }: { rows: MvaRow[] }) {
   )
 }
 
+// 1-2 batches: a plot with a 40-80 axis and a lone "0" says less than plain numbers.
+const MIN_PLOT_ROWS = 3
+function MvaList({ rows }: { rows: MvaRow[] }) {
+  return (
+    <ul data-testid="mva-list" className="m-0 flex list-none flex-col gap-2 p-0 pt-1">
+      {rows.map((r) => (
+        <li key={r.key} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 rounded-control bg-raised px-3 py-2.5">
+          <span className="font-mono text-sm font-semibold">{r.label}</span>
+          <span className="flex flex-wrap items-baseline gap-x-3 text-sm">
+            <span>
+              {t.colModel.th} <En>{t.colModel.en}</En> <b className="font-mono tabular-nums">{r.model}</b>
+            </span>
+            <span>
+              {t.colActual.th} <En>{t.colActual.en}</En> <b className="font-mono tabular-nums">{r.actual}</b>
+            </span>
+            <span className={cn('font-mono tabular-nums', r.diff ? 'font-bold' : 'text-tx-3')}>{r.diffLabel}</span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 // Recharts animation off under prefers-reduced-motion.
 function useAnimate() {
   const [animate] = useState(() => !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
@@ -325,6 +348,8 @@ export default function DashboardCharts({ days, confirmed }: { days: DailyStat[]
   const points = toDaySeries(days)
   const rows = toModelVsActual(confirmed)
   const dayRows = (f: (p: DayPoint) => string | number) => points.map((p) => [p.date, f(p)])
+  const confirmedN = points.reduce((n, p) => n + p.confirmed, 0)
+  const correctedN = points.reduce((n, p) => n + p.corrected, 0)
   return (
     <>
       <Card
@@ -346,7 +371,7 @@ export default function DashboardCharts({ days, confirmed }: { days: DailyStat[]
       <Card
         id="c-rate"
         title={t.chartRate}
-        note={t.rateGapNote}
+        note={confirmedN >= MIN_PLOT_ROWS ? t.rateGapNote : undefined}
         table={
           <DataTable
             id="rate"
@@ -355,13 +380,20 @@ export default function DashboardCharts({ days, confirmed }: { days: DailyStat[]
           />
         }
       >
-        <RateLine points={points} />
+        {confirmedN >= MIN_PLOT_ROWS ? (
+          <RateLine points={points} />
+        ) : (
+          // 1-2 confirmed batches: a lone dot at "100%" looks alarming; say it in words instead.
+          <p data-testid="rate-few" className="flex min-h-[120px] items-center px-2 text-[15px] leading-relaxed text-tx-2">
+            {confirmedN === 0 ? bi(t.nothingConfirmed) : bi(t.rateFew(formatPct(correctedN / confirmedN), correctedN, confirmedN))}
+          </p>
+        )}
       </Card>
       <Card
         id="c-mva"
         title={t.chartMva}
         legend={
-          rows.length > 0 && (
+          rows.length >= MIN_PLOT_ROWS && (
             <ul aria-label={bi(t.legend)} className="flex flex-wrap gap-x-4 gap-y-1 px-4 pt-1 text-[13px] text-tx-2">
               <li className="flex items-center gap-1.5">
                 <span aria-hidden="true" className="size-3.5 rounded-full border-[2.5px] border-viz-1" />
@@ -384,8 +416,10 @@ export default function DashboardCharts({ days, confirmed }: { days: DailyStat[]
           )
         }
       >
-        {rows.length > 0 ? (
+        {rows.length >= MIN_PLOT_ROWS ? (
           <ModelVsActual rows={rows} />
+        ) : rows.length > 0 ? (
+          <MvaList rows={rows} />
         ) : (
           <p data-testid="mva-empty" className="flex min-h-[120px] items-center justify-center px-2 text-sm text-tx-3">
             {bi(t.nothingConfirmed)}

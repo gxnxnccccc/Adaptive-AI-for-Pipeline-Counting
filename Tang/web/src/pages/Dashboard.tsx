@@ -15,6 +15,7 @@ import {
   createLucideIcon,
   type LucideIcon,
 } from 'lucide-react'
+import BatchDialog from '@/components/BatchDialog'
 import { Button } from '@/components/ui/button'
 import { getDailyStats, getStats, listRecords, type DailyStat, type RecordRow, type Stats } from '@/lib/api'
 import { formatVariance } from '@/lib/confirm'
@@ -36,13 +37,15 @@ type Result = { n: number; data?: Data; error?: string; at: Date }
 type ChartsResult = { key: string; data?: { days: DailyStat[]; confirmed: RecordRow[] }; error?: string }
 
 // The preview's scan icon (corners + lens), which lucide has no exact match for.
+// Every node needs a unique `key` (lucide renders them as a list).
 const ScanLens = createLucideIcon('ScanLens', [
-  ['path', { d: 'M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2' }],
-  ['circle', { cx: 12, cy: 12, r: 4 }],
-  ['circle', { cx: 12, cy: 12, r: 1 }],
+  ['path', { d: 'M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2', key: 'corners' }],
+  ['circle', { cx: 12, cy: 12, r: 4, key: 'lens' }],
+  ['circle', { cx: 12, cy: 12, r: 1, key: 'dot' }],
 ])
 
 const DASH = '—'
+const FEW_BATCHES = 3
 const hhmm = (d: Date) => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
 // Today -> "10:41"; older -> "08/11 10:41".
 function when(iso: string, now: Date) {
@@ -69,7 +72,7 @@ const Skel = ({ className }: { className?: string }) => (
 // 4 placeholder cards while the chart data (or the recharts chunk) loads.
 const ChartsSkeleton = () =>
   Array.from({ length: 4 }, (_, i) => (
-    <div key={i} data-testid="chart-loading" className="rounded-card border border-line bg-surface p-4 shadow-card">
+    <div key={i} data-testid="chart-loading" className="glass-card rounded-card p-4">
       <Skel className="mb-3 h-5 w-40" />
       <Skel className="h-[230px]" />
     </div>
@@ -97,14 +100,14 @@ type Kpi = { key: string; icon: LucideIcon; label: Pair; value: ReactNode; foot:
 
 function KpiCard({ k, loading }: { k: Kpi; loading: boolean }) {
   return (
-    <article data-testid={`kpi-${k.key}`} className="flex min-w-0 flex-col gap-2.5 rounded-card border border-line bg-surface shadow-card p-3.5 @min-[760px]:p-[18px]">
+    <article data-testid={`kpi-${k.key}`} className="glass-lift flex min-w-0 flex-col gap-2.5 glass-card rounded-card p-3.5 @min-[760px]:p-[18px]">
       <div className="flex items-start gap-2.5 text-sm font-semibold">
         <span
           data-testid={`kpi-${k.key}-icon`}
           data-alarm={k.alarm || undefined}
           className={cn(
             'grid size-9 shrink-0 place-items-center rounded-control border',
-            k.alarm ? 'border-err/35 bg-err/12 text-err' : 'border-accent/30 bg-accent/12 text-accent',
+            k.alarm ? 'border-err/35 bg-err/12 text-err' : 'border-white/60 bg-linear-to-br from-accent to-[#4d7cf5] text-white shadow-[0_6px_14px_-6px_rgb(9_49_141/0.6)]',
           )}
         >
           <k.icon aria-hidden="true" className="size-5" />
@@ -153,7 +156,8 @@ function kpisOf(s: Stats | undefined): Kpi[] {
             <small className="text-xl text-tx-2">%</small>
           </>
         ),
-      foot: s && rate === null ? t.nothingConfirmed : t.kpiCorrectionFoot,
+      // 1-2 confirmed batches: "100%" alone reads like an alarm, so the foot says how few it is.
+      foot: s && rate === null ? t.nothingConfirmed : s && s.confirmedTotal < FEW_BATCHES ? t.kpiFew(s.confirmedTotal) : t.kpiCorrectionFoot,
       meter: rate === null ? undefined : rate * 100,
     },
     {
@@ -182,7 +186,9 @@ const COLS: { p: Pair; right?: boolean }[] = [
 const Label = ({ p }: { p: Pair }) => <span className="font-sans text-xs text-tx-3 @min-[760px]:hidden">{bi(p)}</span>
 
 // Table on wide cards; below 760 px each row becomes a 3-column card with its own labels (preview .recent).
+// A row click (or Enter/Space on its DO button) opens that batch's details.
 function RecentTable({ rows, now }: { rows: RecordRow[]; now: Date }) {
+  const [open, setOpen] = useState<RecordRow | null>(null)
   const dash = <span className="text-tx-3">{DASH}</span>
   const td = 'flex flex-col @min-[760px]:table-cell @min-[760px]:border-b @min-[760px]:border-line @min-[760px]:px-2.5 @min-[760px]:py-2.5 @min-[760px]:align-middle'
   const num = 'font-mono tabular-nums @min-[760px]:text-right'
@@ -207,7 +213,9 @@ function RecentTable({ rows, now }: { rows: RecordRow[]; now: Date }) {
           <tr
             key={r.batchId}
             data-testid="recent-row"
-            className="grid grid-cols-3 gap-x-2 gap-y-1.5 border-b border-line py-3 hover:bg-raised/50 @min-[760px]:table-row @min-[760px]:border-0 @min-[760px]:py-0"
+            // Mouse shortcut for the whole row; the DO button below is the keyboard / screen-reader way in.
+            onClick={() => setOpen(r)}
+            className="grid cursor-pointer grid-cols-3 gap-x-2 gap-y-1.5 border-b border-line py-3 hover:bg-raised/50 @min-[760px]:table-row @min-[760px]:border-0 @min-[760px]:py-0"
           >
             <td className={cn(td, 'font-mono tabular-nums')}>
               <Label p={t.colTime} />
@@ -215,7 +223,17 @@ function RecentTable({ rows, now }: { rows: RecordRow[]; now: Date }) {
             </td>
             <td data-testid="recent-do" className={cn(td, 'col-span-2 font-mono text-base font-bold @min-[760px]:text-sm')}>
               <Label p={t.doNumber} />
-              {r.doNumber ?? dash}
+              <button
+                type="button"
+                aria-label={bi(t.openBatch(r.doNumber ?? bi(t.notConfirmedYet)))}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setOpen(r)
+                }}
+                className="w-fit cursor-pointer text-left underline decoration-line-2 underline-offset-4 hover:decoration-accent"
+              >
+                {r.doNumber ?? <span className="font-sans text-sm font-normal text-tx-3">{bi(t.notConfirmedYet)}</span>}
+              </button>
             </td>
             <td className={cn(td, 'font-mono')}>
               <Label p={t.colOperator} />
@@ -243,6 +261,7 @@ function RecentTable({ rows, now }: { rows: RecordRow[]; now: Date }) {
           </tr>
         ))}
       </tbody>
+      {open && <BatchDialog r={open} status={<StatusChip r={open} />} onClose={() => setOpen(null)} />}
     </table>
   )
 }
@@ -361,6 +380,8 @@ export default function Dashboard() {
 
   return (
     <div className="@container flex flex-col gap-4">
+      {/* Glassy dashboard (Tang 2026-11-24): soft blue-and-white backdrop behind translucent cards. */}
+      <div aria-hidden="true" className="dash-backdrop" />
       {/* Next to the page title when AppShell offers the slot, else inline (tests, standalone). */}
       {slot ? createPortal(toolbar, slot) : toolbar}
 
@@ -427,7 +448,7 @@ export default function Dashboard() {
       {empty && (
         <section
           data-testid="dashboard-empty"
-          className="flex flex-col items-center gap-1.5 rounded-card border border-line bg-surface shadow-card px-4 py-12 text-center"
+          className="flex flex-col items-center gap-1.5 glass-card rounded-card px-4 py-12 text-center"
         >
           <svg viewBox="0 0 150 90" aria-hidden="true" fill="none" strokeWidth="2" className="mb-2 h-[90px] w-[150px]">
             <path d="M10 80h130" className="stroke-line-2" />
@@ -452,7 +473,7 @@ export default function Dashboard() {
       )}
 
       {!error && (
-        <section aria-labelledby="rt-t" className="@container rounded-card border border-line bg-surface shadow-card">
+        <section aria-labelledby="rt-t" className="@container glass-card rounded-card">
           <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 px-4 pt-4 pb-1">
             <h2 id="rt-t" className="flex flex-col text-base leading-snug font-bold">
               <span>{t.recent10.th}</span>

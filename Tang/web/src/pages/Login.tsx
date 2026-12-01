@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Navigate, useNavigate } from 'react-router'
-import { ArrowBigUpDash, ArrowRight, CircleAlert, Eye, EyeOff, Lock, RefreshCw, TriangleAlert, User } from 'lucide-react'
+import { ArrowBigUpDash, ArrowRight, Check, CircleAlert, Eye, EyeOff, Lock, RefreshCw, TriangleAlert, User } from 'lucide-react'
 import ApiChip, { useApiStatus, type ApiStatus } from '@/components/ApiChip'
 import BrandMark from '@/components/BrandMark'
-import LoginCrew, { type CrewMood } from '@/components/LoginCrew'
+import LoginCrew, { prefersReducedMotion, type CrewMood } from '@/components/LoginCrew'
 import { Button } from '@/components/ui/button'
-import { DEMO_PASSWORD, useAuth } from '@/lib/auth'
+import { DEMO_PASSWORD, isValidLogin, useAuth } from '@/lib/auth'
 import { bi, t, type Pair } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
@@ -39,6 +39,9 @@ function FieldError({ id, p }: { id: string; p: Pair }) {
 }
 
 
+// Long enough for the crew's staggered jump (0.72 s + 4 x 60 ms) to land.
+export const WELCOME_MS = 950
+
 export default function Login() {
   const { operator, login } = useAuth()
   const navigate = useNavigate()
@@ -55,12 +58,24 @@ export default function Login() {
   const [focus, setFocus] = useState<'id' | 'pw' | null>(null)
   const [wrongKey, setWrongKey] = useState(0)
   const [crewWrong, setCrewWrong] = useState(false)
+  // Correct password: the crew celebrates for a moment, THEN we sign in and open /processing.
+  // Signing in first would not work: the detection session is keyed by operator, so login() remounts this page.
+  const [welcome, setWelcome] = useState(false)
+  const pending = useRef<{ id: string; pw: string; keep: boolean } | null>(null)
+  useEffect(() => {
+    if (!welcome) return
+    const timer = setTimeout(() => {
+      const p = pending.current
+      if (p && login(p.id, p.pw, p.keep)) navigate('/processing', { replace: true })
+    }, WELCOME_MS)
+    return () => clearTimeout(timer)
+  }, [welcome, login, navigate])
   useEffect(() => {
     if (!wrongKey) return
     const timer = setTimeout(() => setCrewWrong(false), 1400)
     return () => clearTimeout(timer)
   }, [wrongKey])
-  const mood: CrewMood = crewWrong ? 'wrong' : show ? 'away' : focus ? 'watch' : 'idle'
+  const mood: CrewMood = welcome ? 'happy' : crewWrong ? 'wrong' : show ? 'away' : focus ? 'watch' : 'idle'
   const look = Math.min(1, (focus === 'pw' ? pw.length : id.length) / 16)
   const idRef = useRef<HTMLInputElement>(null)
   const pwRef = useRef<HTMLInputElement>(null)
@@ -84,6 +99,7 @@ export default function Login() {
 
   function submit(e: FormEvent) {
     e.preventDefault()
+    if (welcome) return // already in, waiting for the jump to finish
     const next = { id: !id.trim(), pw: !pw.trim() } // same rule as auth.login
     if (next.id || next.pw) {
       setErrors(next)
@@ -91,8 +107,14 @@ export default function Login() {
       return
     }
     // Sign-in is allowed while the API is offline (Tang 2026-11-09); the warning above says detection won't work.
-    if (login(id, pw, keep)) {
-      navigate('/processing', { replace: true })
+    if (isValidLogin(id, pw)) {
+      if (prefersReducedMotion()) {
+        login(id, pw, keep)
+        navigate('/processing', { replace: true })
+      } else {
+        pending.current = { id, pw, keep }
+        setWelcome(true)
+      }
       return
     }
     setPwWrong(true)
@@ -111,11 +133,10 @@ export default function Login() {
         <div className="flex min-h-11 items-center gap-2.5">
           <BrandMark onDark withSub={false} />
         </div>
-        <p className="flex flex-col gap-1 font-display text-[22px] leading-tight font-medium min-[900px]:max-w-[16ch] min-[900px]:text-[44px]">
-          <span>{t.tagline.th}</span>
-          <span className="font-sans text-[13px] font-normal text-accent-ink/80 min-[900px]:text-base">{t.tagline.en}</span>
+        <p data-testid="headline" className="font-brand text-[34px] leading-[0.95] tracking-[0.01em] uppercase min-[900px]:max-w-[14ch] min-[900px]:text-[64px]">
+          {t.headline}
         </p>
-        <div className="mx-auto mt-auto w-full max-w-[300px] min-[900px]:my-auto min-[900px]:max-w-[640px] min-[900px]:pb-6">
+        <div className="mx-auto mt-auto w-full max-w-[300px] min-[900px]:my-auto min-[900px]:max-w-[720px] min-[900px]:pb-6">
           <LoginCrew mood={mood} look={look} lookRow={focus === 'pw' ? 1 : 0} wrongKey={wrongKey} />
         </div>
       </section>
@@ -164,16 +185,12 @@ export default function Login() {
             </div>
           )}
 
+          {/* Empty fields: the message sits only under the empty field(s), not also in a red box on top.
+              Screen readers still hear one summary. */}
           {(errors.id || errors.pw) && (
-            <div
-              role="alert"
-              className="flex items-start gap-3 rounded-control border border-err/50 bg-err/12 px-3.5 py-3 text-[15px]"
-            >
-              <CircleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-err" />
-              <p className="flex flex-col leading-tight">
-                <b>{t.loginRequired.th}</b> <En>{t.loginRequired.en}</En>
-              </p>
-            </div>
+            <p role="alert" className="sr-only">
+              {bi(t.loginRequired)}
+            </p>
           )}
 
           <form onSubmit={submit} noValidate className="flex flex-col gap-4">
@@ -283,22 +300,48 @@ export default function Login() {
                 />
                 <Bi p={t.keepSignedIn} />
               </label>
-              <p className="text-right text-[13px] leading-tight text-tx-3">
+              {/* Phone: wraps under the checkbox, left-aligned with its label. Wider: right-aligned on the same line. */}
+              <p className="basis-full pl-8 text-left text-[13px] leading-tight text-tx-3 min-[480px]:basis-auto min-[480px]:pl-0 min-[480px]:text-right">
                 <span className="block">{t.forgot.th}</span>
                 <span className="block">{t.forgot.en}</span>
               </p>
             </div>
 
-            <Button type="submit" size="lg" className="w-full">
-              <span className="inline-flex flex-wrap items-baseline gap-x-1.5">
-                <span>{t.login.th}</span> <span className="text-[12.5px] font-medium text-accent-ink/90">{t.login.en}</span>
+            {/* Blob button (Tang 2026-11-24): seigaiha waves (Japanese wave pattern) drift across it, and on hover
+                crimson blobs rise and merge (gooey filter below) to fill it. Decoration is aria-hidden. */}
+            <Button type="submit" size="lg" className="blob-btn w-full" aria-disabled={welcome || undefined}>
+              <span aria-hidden="true" className="blob-btn-blobs">
+                <i />
+                <i />
+                <i />
+                <i />
               </span>
-              <ArrowRight aria-hidden="true" className="size-5" />
+              <span aria-hidden="true" className="blob-btn-waves" />
+              <span className="relative z-[2] inline-flex flex-wrap items-baseline gap-x-1.5">
+                <span>{(welcome ? t.welcome : t.login).th}</span>{' '}
+                <span className="text-[12.5px] font-medium text-accent-ink/90">{(welcome ? t.welcome : t.login).en}</span>
+              </span>
+              {welcome ? <Check aria-hidden="true" className="relative z-[2] size-5" /> : <ArrowRight aria-hidden="true" className="relative z-[2] size-5" />}
             </Button>
+            <svg aria-hidden="true" width="0" height="0" className="absolute">
+              <filter id="blob-goo">
+                <feGaussianBlur in="SourceGraphic" stdDeviation="9" result="blur" />
+                <feColorMatrix in="blur" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9" />
+              </filter>
+            </svg>
+            <p role="status" data-testid="welcome-status" className="sr-only">
+              {welcome ? bi(t.welcome) : ''}
+            </p>
           </form>
         </div>
         <En>{bi(t.loginFoot)}</En>
-        <En className="font-mono text-xs" data-testid="build">build {typeof __BUILD__ === 'string' ? __BUILD__ : 'dev'}</En>
+        {/* Build stamp: only in the live (dev) app and wide screens (on phones it floated over the form), tiny in the corner, so an old SPDS window is still easy to spot.
+            The built bundle (demo/site, Docker) leaves it out. */}
+        {import.meta.env.DEV && (
+          <En className="fixed right-2 bottom-1 hidden font-mono text-[10px] opacity-70 min-[900px]:inline" data-testid="build">
+            build {typeof __BUILD__ === 'string' ? __BUILD__ : 'dev'}
+          </En>
+        )}
       </main>
     </div>
   )

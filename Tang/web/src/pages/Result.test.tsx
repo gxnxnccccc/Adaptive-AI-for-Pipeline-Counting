@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes, useNavigate } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import AppShell from '@/components/AppShell'
 import { downloadBlob, renderAnnotatedPng } from '@/lib/annotate'
-import { confirmBatch, getHealth, getStats, type RecordRow } from '@/lib/api'
+import { confirmBatch, findSavedDo, getHealth, getStats, type RecordRow } from '@/lib/api'
 import { AuthProvider } from '@/lib/auth'
 import type { Box } from '@/lib/detection'
 import { DetectionSessionProvider, useDetectionSession, type SessionPhoto } from '@/lib/detection-session'
@@ -17,6 +17,7 @@ vi.mock('@/lib/api', () => ({
   getHealth: vi.fn(),
   confirmBatch: vi.fn(),
   getStats: vi.fn(),
+  findSavedDo: vi.fn(),
 }))
 vi.mock('@/lib/annotate', async (orig) => ({
   ...(await orig<typeof import('@/lib/annotate')>()),
@@ -107,6 +108,7 @@ beforeEach(() => {
   vi.mocked(getHealth).mockResolvedValue(true)
   vi.mocked(getStats).mockResolvedValue({ detectionsToday: 0, confirmedTotal: 0, correctionRate: null, failedImagesToday: 0 })
   vi.mocked(confirmBatch).mockReset()
+  vi.mocked(findSavedDo).mockReset().mockResolvedValue(null)
   vi.mocked(renderAnnotatedPng).mockReset().mockResolvedValue(new Blob(['png']))
   vi.mocked(downloadBlob).mockReset()
 })
@@ -123,6 +125,12 @@ describe('Result viewer card', () => {
     expect(screen.getByTestId('to-check')).toHaveTextContent(/ควรตรวจ 1/)
     expect(thumbs()).toHaveLength(3)
     expect(thumbs()[0]).toHaveAttribute('aria-pressed', 'true')
+    // Numbered, so two photos with the same name are still told apart.
+    expect(thumbs().map((b) => within(b).getByTestId('thumb-num').textContent)).toEqual(['1', '2', '3'])
+    expect(thumbs()[1]).toHaveAccessibleName(/^รูปที่ 2\/3 · Photo 2 of 3: /)
+    // Cancel is a quiet text link, not a second red button next to Submit.
+    expect(screen.getByTestId('cancel-detection')).not.toHaveClass('text-err')
+    expect(screen.getByTestId('cancel-detection')).toHaveClass('underline')
   })
 
   it('to-check chip toggles "show only boxes to check": confident boxes fade, low ones stay', async () => {
@@ -138,6 +146,73 @@ describe('Result viewer card', () => {
     expect(viewer().querySelector('.box-low')).not.toHaveClass('box-faded')
     await user.click(chip)
     expect(viewer().querySelectorAll('.box-faded')).toHaveLength(0)
+  })
+
+  describe('zoom + shortcuts', () => {
+    const vb = () => viewer().getAttribute('viewBox')
+    const level = () => screen.getByTestId('zoom-level')
+    const key = (code: string, target: Element | Window = window) => fireEvent.keyDown(target, { code })
+
+    it('zoom buttons step 100 -> 150 -> 200 % and reset; taps still hit the right box when zoomed', async () => {
+      const user = userEvent.setup()
+      await openResult()
+      expect(level()).toHaveTextContent('100%')
+      expect(screen.getByRole('button', { name: /Zoom out/ })).toBeDisabled()
+      await user.click(screen.getByRole('button', { name: /Zoom in/ }))
+      expect(level()).toHaveTextContent('150%')
+      await user.click(screen.getByRole('button', { name: /Zoom in/ }))
+      expect(level()).toHaveTextContent('200%')
+      expect(vb()).toBe('25 25 50 50')
+      // Low box (50,10 20x20) at image (60, 27) = client ((60-25)*2, (27-25)*2) in the zoomed view.
+      tap(70, 4)
+      expect(count()).toHaveTextContent('1')
+      await user.click(level())
+      expect(level()).toHaveTextContent('100%')
+      expect(vb()).toBe('0 0 100 100')
+    })
+
+    it('dragging a zoomed photo pans it and is not a tap', async () => {
+      const user = userEvent.setup()
+      await openResult()
+      await user.click(screen.getByRole('button', { name: /Zoom in/ }))
+      await user.click(screen.getByRole('button', { name: /Zoom in/ }))
+      fireEvent.pointerDown(viewer(), { pointerId: 1, button: 0, clientX: 50, clientY: 50 })
+      fireEvent.pointerMove(viewer(), { pointerId: 1, clientX: 30, clientY: 50 })
+      fireEvent.pointerUp(viewer(), { pointerId: 1, clientX: 30, clientY: 50 })
+      fireEvent.click(viewer(), { clientX: 30, clientY: 50 })
+      expect(vb()).toBe('35 25 50 50') // dragged 20 px left = 10 image px right
+      expect(count()).toHaveTextContent('2')
+      expect(screen.getByText(/Drag to move/)).toBeInTheDocument()
+    })
+
+    it('Ctrl + wheel zooms around the cursor, a plain wheel does not', async () => {
+      await openResult()
+      fireEvent.wheel(viewer(), { deltaY: -300, clientX: 50, clientY: 50 })
+      expect(level()).toHaveTextContent('100%')
+      fireEvent.wheel(viewer(), { deltaY: -300, ctrlKey: true, clientX: 50, clientY: 50 })
+      expect(level()).toHaveTextContent('272%')
+    })
+
+    it('N rings + zooms to the next box to check, Z undoes; both by key position and not while typing', async () => {
+      await openResult()
+      expect(screen.queryByTestId('box-current')).toBeNull()
+      key('KeyN', screen.getByLabelText(/หมายเหตุ/)) // typing in Notes: ignored
+      expect(screen.queryByTestId('box-current')).toBeNull()
+      key('KeyN')
+      expect(screen.getByTestId('box-current')).toBeInTheDocument()
+      expect(screen.getByTestId('box-pos')).toHaveTextContent('Box to check 1 of 1')
+      expect(level()).toHaveTextContent('300%')
+      tap(20, 20) // remove a box (zoomed view: lands somewhere on the photo; any edit will do)
+      const after = count().textContent
+      expect(undoBtn()).toBeEnabled()
+      key('KeyZ')
+      expect(count().textContent).not.toBe(after)
+      expect(undoBtn()).toBeDisabled()
+      // Switching photo clears the ring and the zoom.
+      fireEvent.click(thumbs()[1])
+      expect(screen.queryByTestId('box-current')).toBeNull()
+      expect(level()).toHaveTextContent('100%')
+    })
   })
 
   it('tap a model box removes it (count + strip badge), tap again restores it', async () => {
@@ -332,6 +407,33 @@ describe('Result panel: totals + confirm (8c)', () => {
     for (let i = 0; i < 6; i++) await user.click(screen.getByRole('button', { name: /Minus 1/ }))
     expect(actualInput()).toHaveValue('0')
     expect(screen.getByTestId('variance')).toHaveTextContent(/-3.*vs model/)
+  })
+
+  it('a DO that is already saved: first Submit only warns, a second Submit with the same DO saves', async () => {
+    vi.mocked(confirmBatch).mockResolvedValue(saved)
+    vi.mocked(findSavedDo).mockResolvedValue({ ...saved, operatorId: 'OP-9', confirmedAt: '2026-11-17T05:26:00Z' })
+    const { user } = await openResult()
+    await user.type(screen.getByLabelText(/DO number/), 'DX1')
+    await user.type(screen.getByLabelText(/Notes/), 'n')
+    await user.click(submitBtn())
+    expect(findSavedDo).toHaveBeenCalledWith('DX1')
+    expect(confirmBatch).not.toHaveBeenCalled()
+    expect(await screen.findByTestId('do-taken')).toHaveTextContent(/already saved \(17 Nov, \d\d:\d\d, OP-9\)/)
+    expect(screen.getByLabelText(/DO number/)).toHaveFocus()
+
+    await user.click(submitBtn())
+    expect(confirmBatch).toHaveBeenCalledTimes(1)
+  })
+
+  it('duplicate-DO lookup failing does not block saving', async () => {
+    vi.mocked(confirmBatch).mockResolvedValue(saved)
+    vi.mocked(findSavedDo).mockRejectedValue(new Error('offline'))
+    const { user } = await openResult()
+    await user.type(screen.getByLabelText(/DO number/), 'DX1')
+    await user.type(screen.getByLabelText(/Notes/), 'n')
+    await user.click(submitBtn())
+    expect(confirmBatch).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId('do-taken')).toBeNull()
   })
 
   it('submit sends batch id, kept image ids and the corrections, then Processing shows the toast', async () => {

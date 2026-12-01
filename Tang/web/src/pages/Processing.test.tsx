@@ -182,6 +182,33 @@ describe('Processing queue: prepare', () => {
     expect(alert).toHaveTextContent(/notes\.txt is not an image/)
   })
 
+  it('skips a photo that is already in the list (picked again, or twice in one pick) and says so', async () => {
+    const user = renderPage()
+    const [a, b] = photos(2)
+    await addReady(user, [a])
+    expect(screen.queryByTestId('dupes')).toBeNull()
+
+    await user.upload(pick(), [a, b, b])
+    await waitFor(() => expect(readyRows()).toHaveLength(2))
+    expect(rows().map((r) => within(r).getByTitle(/IMG_/).textContent)).toEqual(['IMG_1.jpg', 'IMG_2.jpg'])
+    expect(screen.getByTestId('dupes')).toHaveTextContent('Skipped 2 photos already in the list')
+    expect(screen.queryByRole('alert')).toBeNull() // not an error
+
+    // A photo with the same name but a different file is not a duplicate.
+    await user.upload(pick(), [photo('IMG_1.jpg', 2 * MB)])
+    await waitFor(() => expect(readyRows()).toHaveLength(3))
+    expect(screen.queryByTestId('dupes')).toBeNull()
+  })
+
+  it('a small saving shows only the size that will be sent', async () => {
+    mockCompress.mockImplementation((file: File) =>
+      Promise.resolve({ file, originalBytes: file.size, compressedBytes: 2.85 * MB, width: 800, height: 600 }),
+    )
+    const user = renderPage()
+    await addReady(user, photos(1))
+    expect(size(rows()[0])).toHaveTextContent(/^2\.9 MB$/)
+  })
+
   it('remove drops the row and revokes its thumbnail URL', async () => {
     const user = renderPage()
     await addReady(user, photos(3))
@@ -196,7 +223,11 @@ describe('Processing queue: prepare', () => {
     mockQuality.mockResolvedValueOnce(OK).mockResolvedValueOnce({ brightness: 'dark', blur: 'ok' }).mockResolvedValueOnce({ brightness: 'ok', blur: 'blurry' })
     const user = renderPage()
     await addReady(user, photos(3))
-    const [, r2, r3] = rows()
+    const [r1, r2, r3] = rows()
+    // Clean photo: a green OK chip; photos with a warning get no OK chip.
+    expect(within(r1).getByTestId('photo-ok')).toHaveTextContent('Photo OK')
+    expect(within(r2).queryByTestId('photo-ok')).toBeNull()
+    expect(within(r3).queryByTestId('photo-ok')).toBeNull()
     expect(within(r2).getByText(/Too dark, retake with more light/)).toBeInTheDocument()
     expect(within(r3).getByText(/Blurry/)).toBeInTheDocument()
     expect(cta()).toBeEnabled()
@@ -255,12 +286,18 @@ describe('Processing queue: detect', () => {
     const user = renderPage()
     const files = photos(3)
     await addReady(user, files)
+    await user.upload(pick(), [files[0]]) // a duplicate -> "Skipped 1" line
+    expect(screen.getByTestId('dupes')).toBeInTheDocument()
     await user.click(cta())
 
     expect(mockUpload).toHaveBeenCalledTimes(1)
     expect(mockUpload.mock.calls[0][0]).toEqual(files.map((f) => compressed.get(f)))
     expect(mockUpload.mock.calls[0][1]).toBe('OP-7')
-    expect(await screen.findByTestId('done-banner')).toHaveTextContent(/3 of 3 photos counted, 120 pipes/)
+    expect(await screen.findByTestId('done-banner')).toHaveTextContent('ตรวจจับเสร็จ: พบ 120 ท่อDetection complete: counted 120 pipes.')
+    // Done: the picking-step lines are gone and the picker is replaced by "review first".
+    expect(screen.queryByTestId('dupes')).toBeNull()
+    expect(screen.queryByTestId('dropzone')).toBeNull()
+    expect(screen.getByTestId('review-first')).toHaveTextContent('Review these results first')
 
     // No auto-navigation: the CTA turns into Review results.
     expect(screen.queryByTestId('result-page')).not.toBeInTheDocument()
@@ -284,7 +321,7 @@ describe('Processing queue: detect', () => {
     await addReady(user, photos(2))
     await user.click(cta())
     const banner = await screen.findByTestId('done-banner')
-    expect(banner).toHaveTextContent(/1 of 2 photos counted, 44 pipes/)
+    expect(banner).toHaveTextContent(/Detection complete: counted 44 pipes\.1 รูปไม่สำเร็จ/)
     const [r1, r2] = rows()
     expect(within(r1).getByText('44')).toBeInTheDocument()
     expect(within(r2).getByText(/ไม่สำเร็จ/)).toBeInTheDocument()
