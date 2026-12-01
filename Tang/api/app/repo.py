@@ -118,12 +118,13 @@ def _added_rows(image_id: str, boxes: list) -> list[dict]:
     ]
 
 
-def _valid_uuid(value: str) -> bool:
+def _canonical_uuid(value: str) -> str | None:
+    """Any form uuid.UUID accepts (urn:uuid:, {braces}, no dashes, uppercase) -> canonical lowercase; else None.
+    Only the canonical form may reach PostgREST or the dict: `urn:uuid:` makes Postgres raise 22P02 (-> 503)."""
     try:
-        uuid.UUID(value)
-        return True
+        return str(uuid.UUID(value))
     except ValueError:
-        return False
+        return None
 
 
 def _image_rows(batch_id: str, images: list[dict]) -> tuple[list[dict], list[dict]]:
@@ -194,7 +195,8 @@ class SupabaseRepo:
         return batch_id
 
     def get_batch(self, batch_id: str) -> dict | None:
-        if not _valid_uuid(batch_id):
+        batch_id = _canonical_uuid(batch_id)
+        if batch_id is None:
             return None
         res = self._run(self._db.table("batches").select(f"{BATCH_COLUMNS}, images(count)").eq("id", batch_id).limit(1))
         return _flatten(res.data[0]) if res.data else None
@@ -208,17 +210,40 @@ class SupabaseRepo:
         image_ids: list[str] | None = None,
         corrections: list[dict] | None = None,
     ) -> dict:
-        if not _valid_uuid(batch_id):
-            raise NotFound(batch_id)
-        current = self.get_batch(batch_id)
+        raw_id, batch_id = batch_id, _canonical_uuid(batch_id)
+        current = self.get_batch(batch_id) if batch_id else None
         if current is None:
-            raise NotFound(batch_id)
+            raise NotFound(raw_id)
         if current["status"] != "draft":
             raise AlreadyConfirmed(batch_id)
         # model_total comes from the kept images only (column images.excluded: migration 20261104_images_excluded.sql)
         imgs = self._run(self._db.table("images").select("id, position, model_count").eq("batch_id", batch_id)).data
         kept = kept_positions(image_ids, [i["position"] for i in imgs])
         plan = correction_plan(corrections, imgs, kept)  # validate everything before the first write
+        # Retry-safe order: child writes first, idempotent (every image of the batch is reset to the model's state,
+        # then the requested corrections are applied), status flip LAST. A failure part-way leaves the batch draft,
+        # so a retry ends in exactly the new request, even if it corrects other images or none.
+        # Known residual race: if two confirms of the same draft run concurrently, the guarded flip lets only one
+        # succeed (the other gets 409), but the loser can reset/rewrite the children AFTER the winner flipped,
+        # leaving a confirmed batch with the loser's corrections and the winner's DO/amount. Identical payloads
+        # (double-tap) end the same. Accepted for single-operator use; the web must keep the confirm button
+        # disabled while a confirm is pending.
+        images, pipes = (lambda: self._db.table("images")), (lambda: self._db.table("pipes"))
+        dropped = [i["position"] for i in imgs if i["position"] not in kept]
+        self._run(images().update({"excluded": False}).eq("batch_id", batch_id).in_("position", sorted(kept)))
+        if dropped:
+            self._run(images().update({"excluded": True}).eq("batch_id", batch_id).in_("position", dropped))
+        if ids := [i["id"] for i in imgs]:
+            self._run(pipes().update({"removed": False}).in_("image_id", ids).eq("source", "model"))
+            # a draft never legitimately has user_added pipes: these can only be left over from a failed attempt
+            self._run(pipes().delete().in_("image_id", ids).eq("source", "user_added"))
+        for img, removed, boxes in plan:
+            if removed:
+                self._run(
+                    pipes().update({"removed": True}).eq("image_id", img["id"]).eq("source", "model").in_("position", removed)
+                )
+            if boxes:
+                self._run(pipes().insert(_added_rows(img["id"], boxes)))
         values = {
             "status": "confirmed",
             "do_number": do_number,
@@ -231,23 +256,6 @@ class SupabaseRepo:
         res = self._run(self._db.table("batches").update(values).eq("id", batch_id).eq("status", "draft"))
         if not res.data:
             raise AlreadyConfirmed(batch_id)
-        dropped = [i["position"] for i in imgs if i["position"] not in kept]
-        if dropped:
-            self._run(
-                self._db.table("images").update({"excluded": True}).eq("batch_id", batch_id).in_("position", dropped)
-            )
-        for img, removed, _ in plan:
-            if removed:
-                self._run(
-                    self._db.table("pipes")
-                    .update({"removed": True})
-                    .eq("image_id", img["id"])
-                    .eq("source", "model")
-                    .in_("position", removed)
-                )
-        added = [row for img, _, boxes in plan for row in _added_rows(img["id"], boxes)]
-        if added:
-            self._run(self._db.table("pipes").insert(added))
         row = self.get_batch(batch_id)
         if row is None:
             raise NotFound(batch_id)
@@ -371,7 +379,8 @@ class InMemoryRepo:
         return batch_id
 
     def get_batch(self, batch_id: str) -> dict | None:
-        row = self.batches.get(batch_id)
+        batch_id = _canonical_uuid(batch_id)
+        row = self.batches.get(batch_id) if batch_id else None
         if row is None:
             return None
         return {**row, "image_count": sum(1 for i in self.images if i["batch_id"] == batch_id)}
@@ -385,9 +394,10 @@ class InMemoryRepo:
         image_ids: list[str] | None = None,
         corrections: list[dict] | None = None,
     ) -> dict:
-        row = self.batches.get(batch_id)
+        raw_id, batch_id = batch_id, _canonical_uuid(batch_id)
+        row = self.batches.get(batch_id) if batch_id else None
         if row is None:
-            raise NotFound(batch_id)
+            raise NotFound(raw_id)
         if row["status"] != "draft":
             raise AlreadyConfirmed(batch_id)
         imgs = [i for i in self.images if i["batch_id"] == batch_id]
