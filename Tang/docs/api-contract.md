@@ -30,7 +30,7 @@ Storage = Supabase through `api/app/repo.py`. If `SUPABASE_URL` / `SUPABASE_SECR
 ### POST /api/counts (multipart)
 Form fields: `images[]` (1-10 files, 15 MB each), `operator_id` (optional, max 64 chars, default `"unknown"`).
 Response shape as above, except: `batch_id` is the DB uuid of the saved **draft** batch; `image_id` stays `img_<n>` (upload order, stored as `images.position`). Failed images are saved too (`error` set, `model_count` 0). No `stored_bytes` yet.
-**Pipe index** = the 0-based position of a pipe in `images[i].pipes[]` (no extra field). It is stable: stored as `pipes.position` (migration `20261109_pipes_position.sql`, not applied yet) and used by `corrections[].removed` in confirm.
+**Pipe index** = the 0-based position of a pipe in `images[i].pipes[]` (no extra field). It is stable: stored as `pipes.position` (migration `20261109_pipes_position.sql`, applied to Supabase "Capstone" 2026-12-01) and used by `corrections[].removed` in confirm.
 
 ### POST /api/counts/{batch_id}/confirm
 Body (JSON):
@@ -40,7 +40,7 @@ Body (JSON):
   "corrections": [{ "image_id": "img_1", "added": [[120, 340, 48, 47]], "removed": [0, 5] }]
 }
 ```
-- `image_ids` (optional): the photos the operator kept, using the `img_<n>` ids from the upload response; omitted = keep all. Photos not listed are marked `images.excluded = true` (migration `20261104_images_excluded.sql`, not applied yet) and `model_total` is recomputed from the kept photos only. 422 if the list is empty or has an unknown id. `image_count` in records still counts all uploaded photos.
+- `image_ids` (optional): the photos the operator kept, using the `img_<n>` ids from the upload response; omitted = keep all. Photos not listed are marked `images.excluded = true` (migration `20261104_images_excluded.sql`, applied to Supabase "Capstone" 2026-12-01) and `model_total` is recomputed from the kept photos only. 422 if the list is empty or has an unknown id. `image_count` in records still counts all uploaded photos.
 - `do_number`: required, trimmed, 1-64 chars (format OPEN, any text). `notes`: required, trimmed, 1-2000 chars. `actual_amount`: integer >= 0.
 - 200 -> one **record** (shape below), status `confirmed`. 404 unknown batch (also a non-uuid id), 409 already confirmed, 422 empty DO/notes or negative amount.
 - `corrections` (optional, max 10 entries, one per photo): per-box edits from the Result page, saved as training data. Omitted or `[]` = nothing changes.
@@ -108,4 +108,4 @@ Low-confidence threshold for "review this pipe" highlight: **OPEN** (record the 
 Client-side quality thresholds (`web/src/lib/quality.ts`): **OPEN**, tune on real yard photos. Measured on a copy downscaled to 512px long side: `DARK_LUMA = 60` (mean Rec.601 luma below = dark), `BRIGHT_LUMA = 200` (above = bright), `BLUR_VARIANCE = 100` (3x3 Laplacian variance below = blurry). Upload compression (`web/src/lib/compress.ts`): long side 2048px, JPEG quality 0.8. If re-encoding is not smaller, the original file is uploaded as-is (may exceed 2048 px).
 
 ## Before using real Supabase
-Apply `api/supabase/migrations/20261104_images_excluded.sql` and `20261109_pipes_position.sql` (both **NOT APPLIED YET**). Without them, confirm with `image_ids` and every upload fail.
+`api/supabase/migrations/20261104_init.sql`, `20261104_images_excluded.sql` and `20261109_pipes_position.sql` are **APPLIED** to Supabase "Capstone" (2026-12-01, via the Supabase connector). Without the last two, confirm with `image_ids` and every upload fail. Still to do: fill `api/.env` and run the live test (`plans/merge-api.md`).
