@@ -1,4 +1,4 @@
-# Live smoke test for the team API: upload -> stored photo urls -> confirm -> history -> stats.
+# Live smoke test for the team API: upload -> stored photo urls -> confirm (with corrections) -> history -> stats.
 # Run from Tang\api:  powershell -ExecutionPolicy Bypass -File scripts\smoke.ps1
 # The server must already be running (python -m uvicorn app.main:app --port 8000).
 # Reads no secrets and prints no headers: it only talks to the API over HTTP.
@@ -119,9 +119,23 @@ if ($r.Status -eq 200) {
     }
 } else { Write-Host $r.Body }
 
-# 4. confirm with the model total
+# 4. confirm with the model total + corrections (1 pipe removed, 1 box added) on the first good image with a pipe.
+#    Contract: corrections change neither actual_amount nor model_total, so the checks below still hold.
 $doNumber = "SMOKE-" + (Get-Date -Format "yyyyMMddHHmmss")
-$body = @{ do_number = $doNumber; actual_amount = $total; notes = "smoke test" }
+$corr = $null
+for ($i = 0; $i -lt $Count; $i++) {
+    if ([int]$imgs[$i].count -ge 1) {
+        # @(0) and @(,@(...)) stay arrays inside the hashtable: JSON "removed":[0], "added":[[10,10,20,20]]
+        $corr = @{ image_id = $imgs[$i].image_id; removed = @(0); added = @(, @(10, 10, 20, 20)) }
+        break
+    }
+}
+if (-not $corr) {
+    Write-Host "  NOTE: no good image with count >= 1, sending only an added box on img_1." -ForegroundColor Yellow
+    $corr = @{ image_id = "img_1"; removed = @(); added = @(, @(10, 10, 20, 20)) }
+}
+Write-Host "  corrections on $($corr.image_id): removed $(@($corr.removed).Count), added 1"
+$body = @{ do_number = $doNumber; actual_amount = $total; notes = "smoke test"; corrections = @($corr) }
 Write-Host "== 4. POST /api/counts/{batch_id}/confirm  (do_number $doNumber)"
 $r = Post-Json "$Base/api/counts/$batchId/confirm" $body
 Check ($r.Status -eq 200) "confirm status 200 (got $($r.Status))"
@@ -144,6 +158,13 @@ Check ($r.Status -eq 200) "history status 200 (got $($r.Status))"
 if ($r.Status -eq 200) {
     $hit = @(($r.Body | ConvertFrom-Json).items | Where-Object { $_.batch_id -eq $batchId })
     Check ($hit.Count -eq 1 -and $hit[0].status -eq "confirmed") "batch listed as confirmed"
+    if ($hit.Count -eq 1) {
+        $h = $hit[0]
+        Check ($h.model_total -eq $total -and $h.actual_amount -eq $total) "history model_total = actual_amount = $total (got $($h.model_total) / $($h.actual_amount))"
+        Check ($h.variance -eq 0) "history variance = 0 (got $($h.variance))"
+        Check ($h.flagged -eq $false) "history flagged = false (got $($h.flagged))"
+        Check ([bool]$h.confirmed_at) "history confirmed_at set"
+    }
 }
 
 # 7. stats respond

@@ -16,23 +16,23 @@ Tang asked to build T2-T5 now instead of Thu/Fri. T1 has NOT run, so the gate in
 
 | Task | Status | Evidence / what is still missing |
 |---|---|---|
-| T1 Demo 1-2 smoke test (real Supabase) | **PENDING (Tang)** | Not run. Gate for T2 and later was skipped (see problem-log row 1). |
+| T1 Demo 1-2 smoke test (real Supabase) | **SUPERSEDED: retired API (2026-12-03)** | Never run on this API. POST /api/counts on real Supabase with rows checked was proven on main's API by the 2026-12-01 live smoke (`plans/merge-api.md` task 5). The local `api/data/images/<batch_id>/` file check and the 5-file curl belong to the retired API and do not apply (photos now go to the `pipe-images` bucket, proven 2026-12-02 in `plans/image-storage.md`). |
 | T2 migration `20261126083000_confirm_columns.sql` | **CODE DONE, NOT RUN** | Tester PASS, reviewer PASS. Tang has NOT run it in the Supabase SQL editor yet. |
 | T3 confirm rules (`confirm.py`, test-first) | **CODE DONE** | Red run shown first (ModuleNotFoundError, before `confirm.py` existed), then green. Tester PASS, reviewer PASS. |
 | T4 POST /api/counts/{batch_id}/confirm | **CODE DONE, live pending** | Tester PASS (35 probe tests). Reviewer FAIL, then PASS after fix loop 1. |
 | T5 GET /api/counts?limit=20 | **CODE DONE, live pending** | Tester PASS (24 probe tests). Reviewer FAIL, then PASS after fix loop 1 (same loop as T4). |
-| T6 live POST -> confirm -> history on real Supabase | **PENDING (Tang)** | Not run. |
+| T6 live POST -> confirm -> history on real Supabase | **DONE 2026-12-03 (on main's API)** | Field names changed with the API: `status = "confirmed"` instead of `confirmed=true`, `model_total` / `actual_amount` instead of `total_count`. 2026-12-01 and 2026-12-02 live runs proved POST, confirm, 409 and history-listed-as-confirmed, but sent no corrections and did not check history totals. `api/scripts/smoke.ps1` now sends corrections on the first good image (removed [0] + added [[10,10,20,20]]) and checks model_total, actual_amount, variance 0, flagged false, confirmed_at in history (tester PASS, reviewer PASS, pytest 348 passed). Tang's live run on "Capstone" 2026-12-03: ALL CHECKS PASSED, storage = supabase, model total 50, confirm 200, second confirm 409, history 50/50 variance 0 flagged false confirmed_at set, stats confirmed_total 1. Read-only SQL: batch `2740b2da-34b6-4c16-a249-709420283159`, DO `SMOKE-20261203144410`, status confirmed, model_total = actual_amount = 50, flagged false, confirmed_at set; image 1: 17 model pipes removed=false, 1 removed=true (position 0), 1 user_added (box [10,10,20,20], confidence null, position null); images 2 and 3: 16 model pipes each; 3 stored photos. Test batch still in "Capstone" (Tang decides on cleanup). Other T6 checks (coordinator, 2026-12-03, branch `tang/smoke-t6`): key scan (JWT-shaped tokens, `sb_secret_` with 20+ chars) over all changed files found nothing; `git status` lists no `.env` and no `data/` folder (`api/.env` is gitignored; `api/data/` does not exist on main's API, photos go to the `pipe-images` bucket); 3 good photos + 1 non-image in the POST counts as covering "2 images". |
 
 Fix loop 1 (T4/T5): `batch_id` normalised to canonical uuid; README note on the `final_count` rule and live 409 troubleshooting. Full suite reported at 316 passed (reported by coder, not re-run by scribe).
 
 ### Unproven items (nothing below is proven yet)
 1. Live run of migration `20261126083000_confirm_columns.sql` on Supabase (T2).
-2. T1 smoke test: POST /api/counts on real Supabase.
+2. T1 smoke test: POST /api/counts on real Supabase. CLOSED: superseded (see status table, T1).
 3. supabase-py `update().data` behaviour on the live client (PostgREST default `returning=representation`). Only the fake client is tested.
 4. `.order()` and `.in_()` on real PostgREST. Only the fake client is tested.
 5. PostgREST 1000-row cap. History reads up to 100 batches x 10 images, which can reach 1000 rows.
 6. PowerShell quoting of the README curl examples (not tested in PowerShell).
-7. Live end-to-end pass (T6).
+7. Live end-to-end pass (T6). CLOSED: done 2026-12-03 (see status table, T6).
 
 ### Non-blocking cleanups (not done, for a later pass)
 1. Rename `test_huge_added_array_400_no_writes`. The name says 400, but the test asserts 200.
