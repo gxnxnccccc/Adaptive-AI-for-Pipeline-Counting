@@ -31,3 +31,7 @@ UI: 4-page dark UI (Login, Processing, Result, Dashboard) complete and verified 
 
 ## Backlog (after 30 Nov)
 - Real model integration, push to company DB, auth, panorama, SSIM/PSNR benchmark report, usability test
+- Image storage, known limits (plan `image-storage`, 2026-12-02):
+  - No auth on `GET /api/counts/{batch_id}/images`: anyone who can reach the API can get the photo URLs
+  - Non-web clients can send full-size originals, possibly with EXIF (stored as received): tell Guy to compress in the RN app
+  - Photos are uploaded to Storage one by one (sequential)

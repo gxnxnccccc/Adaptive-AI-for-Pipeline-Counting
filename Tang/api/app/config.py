@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     demo_memory: bool = False  # DEMO_MEMORY=true: keep data in RAM when no Supabase keys (Docker demo)
     max_files_per_request: int = 10
     max_file_bytes: int = 15 * 1024 * 1024
+    signed_url_seconds: int = 600  # SIGNED_URL_SECONDS: lifetime of photo URLs from GET /api/counts/{id}/images
 
 
 settings = Settings()

@@ -29,8 +29,26 @@ Storage = Supabase through `api/app/repo.py`. If `SUPABASE_URL` / `SUPABASE_SECR
 
 ### POST /api/counts (multipart)
 Form fields: `images[]` (1-10 files, 15 MB each), `operator_id` (optional, max 64 chars, default `"unknown"`).
-Response shape as above, except: `batch_id` is the DB uuid of the saved **draft** batch; `image_id` stays `img_<n>` (upload order, stored as `images.position`). Failed images are saved too (`error` set, `model_count` 0). No `stored_bytes` yet.
+Response shape as above, except: `batch_id` is the DB uuid of the saved **draft** batch; `image_id` stays `img_<n>` (upload order, stored as `images.position`). Failed images are saved too (`error` set, `model_count` 0). `stored_bytes` is **not** in the upload response: it is kept on the `images` row (see Image storage below); photo URLs come from `GET /api/counts/{batch_id}/images`.
 **Pipe index** = the 0-based position of a pipe in `images[i].pipes[]` (no extra field). It is stable: stored as `pipes.position` (migration `20261109_pipes_position.sql`, applied to Supabase "Capstone" 2026-12-01) and used by `corrections[].removed` in confirm.
+
+### Image storage (2026-12-02, plan `image-storage`)
+- Every photo the detector could read (`error` null) and whose bytes are JPEG, PNG or WebP (checked by magic bytes) is uploaded to the **private** Supabase Storage bucket `pipe-images` at `batches/<batch_id>/<images.id>.<ext>` (`ext` = `jpg` | `png` | `webp`). The bytes are stored **as received** (the web already compresses to 2048 px / JPEG 0.8); server-side WebP comes later with the SSIM/PSNR benchmark.
+- New `images` columns (migration `20261202_image_storage.sql`): `storage_path text` (null = not stored) and `stored_bytes integer` (size of the stored object, = `original_bytes` for now).
+- Not stored (`storage_path` null): oversize files, files the detector could not read, other file types. Photos later excluded at confirm stay in storage (training data).
+- **Upload failure:** if storing one photo fails, the upload still returns **200**, the row is kept with `storage_path = null` / `stored_bytes = null`, a warning is logged, and `error` stays null (`error` means detection failed and drives `failed_images_today`; the count is still valid).
+- If saving the rows fails after uploads (503), the uploaded objects are removed (best effort) and the batch is rolled back.
+- No storage policies: anon/publishable keys can read nothing. Only the API (secret key) reads and writes; clients get short-lived signed URLs. Deleting a batch row does **not** delete its storage objects (no delete endpoint; smoke files are removed by hand in the dashboard).
+- Demo memory mode (`DEMO_MEMORY=true`): the bytes are kept in RAM (lost on restart) and URLs are `data:` URLs.
+
+### GET /api/counts/{batch_id}/images
+Short-lived URLs for a batch's photos (for the RN app and later thumbnails; the web Result page still uses its local copies).
+```json
+{ "items": [ { "image_id": "img_1", "filename": "a.jpg", "url": "https://<project>.supabase.co/storage/v1/object/sign/pipe-images/batches/...?token=...", "expires_in": 600 } ] }
+```
+- `items` in upload order (`image_id` = the same `img_<n>` as the upload response), one per uploaded photo, failed ones included.
+- `url`: signed URL valid for `expires_in` seconds (`SIGNED_URL_SECONDS`, default **600 = 10 min**), generated on every request and never stored. Ask again for a fresh one after it expires. `null` when the photo is not stored (see above) or the object is missing from the bucket. Memory mode: a `data:<type>;base64,...` URL.
+- 404 `batch not found`: unknown batch or a non-uuid id (any uuid form is accepted, as in confirm). 503 `storage error: <reason>` when Storage fails, 503 `database error: ...` as other endpoints.
 
 ### POST /api/counts/{batch_id}/confirm
 Body (JSON):
@@ -109,3 +127,4 @@ Client-side quality thresholds (`web/src/lib/quality.ts`): **OPEN**, tune on rea
 
 ## Before using real Supabase
 `api/supabase/migrations/20261104_init.sql`, `20261104_images_excluded.sql` and `20261109_pipes_position.sql` are **APPLIED** to Supabase "Capstone" (2026-12-01, via the Supabase connector). Without the last two, confirm with `image_ids` and every upload fail. Live smoke test against it passed 2026-12-01 (`plans/merge-api.md`).
+`20261202_image_storage.sql` (columns `storage_path` / `stored_bytes` + private bucket `pipe-images`) is **APPLIED** to Supabase "Capstone" (2026-12-02, via the Supabase connector; verified: both columns nullable, bucket private, 15728640 bytes, jpeg/png/webp, 0 storage policies). Live smoke test of image storage against Supabase **passed** 2026-12-02 (`plans/image-storage.md`). Anonymous denial was not tested live.

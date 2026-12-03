@@ -46,12 +46,14 @@ Tables:
 | Table | Key columns |
 |---|---|
 | `batches` | id, created_at, created_by, status (`draft`/`confirmed`), total_count |
-| `images` | id, batch_id, storage_path, original_bytes, stored_bytes, width, height, crop_box, quality_flags, model_count |
+| `images` | id, batch_id, storage_path (null = not stored), original_bytes, stored_bytes (null = not stored), width, height, crop_box, quality_flags, model_count |
 | `pipes` | id, image_id, box, confidence, source (`model`/`user_added`), removed (bool) |
 
 `final_count` per image = pipes where removed = false. User corrections are kept (source/removed), never overwritten, so they double as training data (P6 idea).
 
-Storage: private bucket `pipe-images`, path `batches/<batch_id>/<image_id>.webp`. The web app shows images via short-lived signed URLs from the API.
+Storage: private bucket `pipe-images`, path `batches/<batch_id>/<images.id>.<ext>`, where `ext` is the real type of the received file (`jpg` / `png` / `webp`) for now; WebP is decided later with the SSIM/PSNR benchmark. Clients get short-lived signed URLs from the API (the web Result page still uses its local copies).
+
+The bucket and the columns `images.storage_path` + `images.stored_bytes` come from `20261202_image_storage.sql`: **APPLIED** to "Capstone" 2026-12-02; live smoke passed 2026-12-02.
 
 Rules:
 - `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` live only in `api/.env` (gitignored). The service-role key never goes into `web/`, Figma, docs or chat.

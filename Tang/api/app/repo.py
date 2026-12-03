@@ -5,6 +5,8 @@ with InMemoryRepo (same behaviour, no network). Rows are plain dicts with the
 DB column names (see supabase/migrations/20261104_init.sql) plus image_count.
 """
 
+import base64
+import logging
 import uuid
 from contextlib import suppress
 from datetime import UTC, datetime
@@ -16,6 +18,11 @@ from app.config import settings
 BATCH_COLUMNS = (
     "id, created_at, operator_id, do_number, status, model_total, actual_amount, notes, confirmed_at"
 )
+CONTENT_TYPES = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}  # = bucket allowed_mime_types
+# storage3 messages that embed the raw response body (storage3/_sync/file_api.py, storage3/exceptions.py)
+UNPARSED_PREFIXES = ("Unable to parse error message", "The request failed, but could not parse error message")
+
+log = logging.getLogger(__name__)
 
 
 class RepoUnavailable(Exception):
@@ -50,6 +57,7 @@ class Repo(Protocol):
         corrections: list[dict] | None = None,
     ) -> dict: ...
     def get_batch(self, batch_id: str) -> dict | None: ...
+    def image_urls(self, batch_id: str, expires_in: int) -> list[dict]: ...
     def list_batches(self, status: str | None, q: str, limit: int, offset: int) -> tuple[list[dict], int]: ...
     def stats(self, day_start: datetime, day_end: datetime) -> dict: ...
     def daily_rows(self, start: datetime, end: datetime) -> dict: ...
@@ -127,13 +135,48 @@ def _canonical_uuid(value: str) -> str | None:
         return None
 
 
+def _ext(data: bytes) -> str | None:
+    """File type from magic bytes: "jpg" | "png" | "webp", None = do not store."""
+    if data.startswith(b"\xff\xd8\xff"):
+        return "jpg"
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "png"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "webp"
+    return None
+
+
+def _files_to_store(image_rows: list[dict], images: list[dict]) -> list[tuple[dict, str, bytes, str]]:
+    """-> [(image row, storage path, bytes, content type)] for images that carry storable `data`.
+    Path: batches/<batch_id>/<images.id>.<ext> (migration 20261202_image_storage.sql)."""
+    out = []
+    for row, img in zip(image_rows, images, strict=True):
+        data = img.get("data")
+        ext = _ext(data) if data else None
+        if ext:
+            out.append((row, f"batches/{row['batch_id']}/{row['id']}.{ext}", data, CONTENT_TYPES[ext]))
+    return out
+
+
+def _url_items(rows: list[dict], url_for) -> list[dict]:
+    """image rows -> [{position, filename, url}] in upload order; url null when nothing is stored."""
+    return [
+        {"position": r["position"], "filename": r["filename"], "url": url_for(r["storage_path"]) if r["storage_path"] else None}
+        for r in sorted(rows, key=lambda r: r["position"])
+    ]
+
+
 def _image_rows(batch_id: str, images: list[dict]) -> tuple[list[dict], list[dict]]:
     """images: [{position, filename, original_bytes, model_count, mean_confidence,
-    crop_box, brightness, error, pipes:[{box, confidence}]}] -> (image rows, pipe rows)."""
+    crop_box, brightness, error, pipes:[{box, confidence}], data?: bytes}] -> (image rows, pipe rows).
+    `data` never becomes a column; storage_path/stored_bytes start null and are set after a stored upload."""
     image_rows, pipe_rows = [], []
     for img in images:
         image_id = str(uuid.uuid4())
-        image_rows.append({"id": image_id, "batch_id": batch_id, **{k: v for k, v in img.items() if k != "pipes"}})
+        cols = {k: v for k, v in img.items() if k not in ("pipes", "data")}
+        image_rows.append(
+            {"id": image_id, "batch_id": batch_id, **cols, "storage_path": None, "stored_bytes": None}
+        )
         # position = index in the upload response pipes[] (migration 20261109_pipes_position.sql)
         pipe_rows += [
             {
@@ -160,6 +203,15 @@ def is_configured() -> bool:
     return settings.supabase_url.strip().startswith("https://") and real_key
 
 
+def _reason(e: Exception) -> str:
+    """Short, safe error text (no internals), e.g. "Invalid API key". For a reply it cannot parse (say a 502
+    HTML page), storage3 puts the whole body in `.message`: then only the exception type name is used."""
+    msg = getattr(e, "message", None)
+    if not isinstance(msg, str) or not msg or len(msg) > 200 or "\n" in msg or msg.startswith(UNPARSED_PREFIXES):
+        return type(e).__name__
+    return msg
+
+
 class SupabaseRepo:
     def __init__(self, url: str, key: str):
         self._url, self._key = url, key
@@ -175,14 +227,23 @@ class SupabaseRepo:
         try:
             return query.execute()
         except Exception as e:  # network / PostgREST errors -> 503, never a raw 500 with internals
-            reason = getattr(e, "message", None) or type(e).__name__  # e.g. "Invalid API key"
-            raise RepoUnavailable(f"database error: {reason}") from e
+            raise RepoUnavailable(f"database error: {_reason(e)}") from e
 
     def create_batch(self, operator_id: str, images: list[dict]) -> str:
         batch_id = str(uuid.uuid4())
         model_total = sum(img["model_count"] for img in images)
         image_rows, pipe_rows = _image_rows(batch_id, images)
-        self._run(self._db.table("batches").insert({"id": batch_id, "operator_id": operator_id, "model_total": model_total}))
+        # files first (paths use the image uuids), rows after: a row gets a path only once its upload succeeded.
+        # If a child insert fails and the rollback delete fails too, surviving rows can point at removed objects:
+        # image_urls then returns url null for them.
+        uploaded = self._upload(_files_to_store(image_rows, images))
+        try:
+            self._run(
+                self._db.table("batches").insert({"id": batch_id, "operator_id": operator_id, "model_total": model_total})
+            )
+        except RepoUnavailable:
+            self._remove(uploaded)
+            raise
         try:  # PostgREST has no multi-table transaction: undo the batch if a child insert fails
             if image_rows:
                 self._run(self._db.table("images").insert(image_rows))
@@ -191,8 +252,60 @@ class SupabaseRepo:
         except RepoUnavailable:
             with suppress(RepoUnavailable):  # best effort; the original error is raised below
                 self._run(self._db.table("batches").delete().eq("id", batch_id))  # cascades
+            self._remove(uploaded)
             raise
         return batch_id
+
+    def _bucket(self):
+        return self._db.storage.from_(settings.supabase_bucket)
+
+    def image_urls(self, batch_id: str, expires_in: int) -> list[dict]:
+        """Signed URLs for a batch's stored photos: ONE create_signed_urls call, generated per request."""
+        row = self.get_batch(batch_id)  # canonicalises the id; garbage -> None -> 404, never a 503
+        if row is None:
+            raise NotFound(batch_id)
+        rows = self._run(
+            self._db.table("images").select("position, filename, storage_path").eq("batch_id", row["id"])
+        ).data
+        paths = [r["storage_path"] for r in rows if r["storage_path"]]
+        signed = self._sign(paths, expires_in) if paths else {}
+        return _url_items(rows, signed.get)  # a path missing from the reply -> url null
+
+    def _sign(self, paths: list[str], expires_in: int) -> dict[str, str]:
+        try:
+            reply = self._bucket().create_signed_urls(paths, expires_in)
+        except Exception as e:  # storage / network errors -> 503 like database errors
+            raise RepoUnavailable(f"storage error: {_reason(e)}") from e
+        out = {}
+        for item in reply or []:
+            url = item.get("signedURL") or item.get("signedUrl")  # key name differs between storage3 versions
+            if item.get("path") and url and not item.get("error"):
+                out[item["path"]] = url
+        return out
+
+    def _upload(self, files: list[tuple[dict, str, bytes, str]]) -> list[str]:
+        """Upload each photo and set storage_path/stored_bytes on its row. A failed upload is logged and
+        the row keeps storage_path = null; `error` stays untouched (it means detection failed) and the
+        request still succeeds: the count is the product, the photo is secondary (plan image-storage OPEN 2)."""
+        done = []
+        for row, path, data, content_type in files:
+            try:
+                self._bucket().upload(path, data, {"content-type": content_type, "upsert": "false"})
+            except Exception as e:  # noqa: BLE001 - any storage/network error must not fail the count
+                log.warning("image upload failed, row kept without storage_path: %s (%s)", path, _reason(e))
+                continue
+            row["storage_path"], row["stored_bytes"] = path, len(data)
+            done.append(path)
+        return done
+
+    def _remove(self, paths: list[str]) -> None:
+        """Best effort cleanup after a failed row insert; the original error is raised by the caller."""
+        if not paths:
+            return
+        try:
+            self._bucket().remove(paths)
+        except Exception as e:  # noqa: BLE001 - cleanup must never hide the original insert error
+            log.warning("could not remove %d orphaned upload(s): %s (%s)", len(paths), paths, _reason(e))
 
     def get_batch(self, batch_id: str) -> dict | None:
         batch_id = _canonical_uuid(batch_id)
@@ -357,12 +470,16 @@ class InMemoryRepo:
         self.batches: dict[str, dict] = {}
         self.images: list[dict] = []
         self.pipes: list[dict] = []
+        self.files: dict[str, tuple[bytes, str]] = {}  # storage path -> (bytes, content type); demo: RAM only
         self.now = lambda: datetime.now(UTC)  # tests replace this to place rows on other days
 
     def create_batch(self, operator_id: str, images: list[dict]) -> str:
         batch_id = str(uuid.uuid4())
         created = self.now()
         image_rows, pipe_rows = _image_rows(batch_id, images)
+        for row, path, data, content_type in _files_to_store(image_rows, images):
+            self.files[path] = (data, content_type)
+            row["storage_path"], row["stored_bytes"] = path, len(data)
         self.batches[batch_id] = {
             "id": batch_id,
             "created_at": created,
@@ -384,6 +501,20 @@ class InMemoryRepo:
         if row is None:
             return None
         return {**row, "image_count": sum(1 for i in self.images if i["batch_id"] == batch_id)}
+
+    def image_urls(self, batch_id: str, expires_in: int) -> list[dict]:
+        """Demo: data: URLs from RAM (same shape as signed URLs; they do not really expire)."""
+        row = self.get_batch(batch_id)
+        if row is None:
+            raise NotFound(batch_id)
+
+        def data_url(path: str) -> str | None:
+            if path not in self.files:
+                return None
+            data, content_type = self.files[path]
+            return f"data:{content_type};base64,{base64.b64encode(data).decode('ascii')}"
+
+        return _url_items([i for i in self.images if i["batch_id"] == row["id"]], data_url)
 
     def confirm_batch(
         self,
