@@ -15,7 +15,13 @@ from public.images
 where batch_id = 'BATCH_ID_HERE'
 order by position;
 
--- 3. Pipes per image by source/removed. Expect: source = model, removed = false, n = model_count (no corrections sent).
+-- 3. Pipes per image by source/removed. Expect (smoke.ps1 sends corrections on the first good image with a pipe, normally
+--    position 1): that image has 1 row source = model, removed = true (n = 1), 1 row source = user_added, removed = false
+--    (n = 1), and source = model, removed = false with n = model_count - 1. All other images: source = model,
+--    removed = false, n = model_count.
+--    Edge cases: fallback (no image with count >= 1) -> img_1 has only the 1 user_added row, no removed = true row;
+--    corrected image with model_count = 1 -> no "model, removed = false" row (GROUP BY returns no n = 0 row);
+--    the non-image file has no pipe rows, so it does not appear.
 select i.position, p.source, p.removed, count(*) as n
 from public.pipes p
 join public.images i on i.id = p.image_id
