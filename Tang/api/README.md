@@ -25,3 +25,10 @@ powershell -ExecutionPolicy Bypass -File scripts\smoke.ps1            # terminal
 With `storage: supabase` (see `/health`) it **writes real rows**: one confirmed batch, operator `smoke`, DO number `SMOKE-<timestamp>`. Then paste `scripts\smoke_check.sql` into the Supabase SQL editor, replace `BATCH_ID_HERE` with the printed `batch_id`, and check the rows. To clean up, uncomment and run the `delete` at the bottom of that file (images and pipes cascade). With `DEMO_MEMORY=true` and no keys, nothing is saved.
 
 Troubleshooting: a 409 on a confirm retry after a timeout or lost response means the first confirm already saved; reload the record instead of retrying.
+
+## Compression benchmark (manual)
+Measures what the stored photo loses (SSIM, PSNR) and saves (bytes) per JPEG/WebP setting; writes `compression.csv` and `compression.md`. No server, no `.env`. `--note` is required (say what the photos are), `--no-count` skips the mock detector. Never commit the photos (`samples/` is gitignored).
+
+```powershell
+.venv\Scripts\python -m scripts.compression_benchmark --dir ..\samples --note "<what the photos are>" --out ..\docs\benchmarks
+```
