@@ -32,6 +32,17 @@ class CountsResponse(BaseModel):
     images: list[ImageResult]
 
 
+class ImageUrl(BaseModel):
+    image_id: str  # `img_<n>`, same ids as the upload response
+    filename: str
+    url: str | None  # short-lived signed URL (memory demo: data: URL); null = photo not stored
+    expires_in: int  # seconds the url stays valid (settings.signed_url_seconds)
+
+
+class ImageUrlsResponse(BaseModel):
+    items: list[ImageUrl]  # upload order
+
+
 Text64 = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
 
 # TODO(contract): box format still OPEN; added boxes use the same [x, y, w, h] as model boxes

@@ -22,6 +22,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/counts/{batch_id}/images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Count Images
+         * @description Short-lived URLs for the batch's stored photos, in upload order. url null = photo not stored.
+         */
+        get: operations["count_images_api_counts__batch_id__images_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/counts/{batch_id}/confirm": {
         parameters: {
             query?: never;
@@ -226,6 +246,22 @@ export interface components {
             /** Error */
             error?: string | null;
         };
+        /** ImageUrl */
+        ImageUrl: {
+            /** Image Id */
+            image_id: string;
+            /** Filename */
+            filename: string;
+            /** Url */
+            url: string | null;
+            /** Expires In */
+            expires_in: number;
+        };
+        /** ImageUrlsResponse */
+        ImageUrlsResponse: {
+            /** Items */
+            items: components["schemas"]["ImageUrl"][];
+        };
         /** Pipe */
         Pipe: {
             /** Box */
@@ -332,6 +368,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CountsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    count_images_api_counts__batch_id__images_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageUrlsResponse"];
                 };
             };
             /** @description Validation Error */

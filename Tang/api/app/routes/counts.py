@@ -13,16 +13,26 @@ from app.repo import (
     Repo,
     get_repo,
 )
-from app.schemas import BatchRecord, ConfirmRequest, CountsResponse, ImageResult
+from app.schemas import (
+    BatchRecord,
+    ConfirmRequest,
+    CountsResponse,
+    ImageResult,
+    ImageUrl,
+    ImageUrlsResponse,
+)
 
 router = APIRouter(prefix="/api")
 
 RepoDep = Annotated[Repo, Depends(get_repo)]
 
 
-def _image_row(position: int, r: ImageResult) -> dict:
+def _image_row(position: int, r: ImageResult, data: bytes | None) -> dict:
+    """`data` (the received bytes) is passed on only when detection succeeded: the repo stores it
+    in the bucket and never writes it to a DB column."""
     confs = [p.confidence for p in r.pipes]
     return {
+        **({"data": data} if data is not None and r.error is None else {}),
         "position": position,
         "filename": r.filename,
         "original_bytes": r.original_bytes,
@@ -45,22 +55,24 @@ def create_counts(
     if len(images) > settings.max_files_per_request:
         raise HTTPException(413, f"too many files: max {settings.max_files_per_request} per request")
 
-    results = []
+    results, payloads = [], []  # payloads[i] = bytes to store, None when nothing may be stored
     for n, f in enumerate(images, start=1):
         data = f.file.read(settings.max_file_bytes + 1)
         base = {"image_id": f"img_{n}", "filename": f.filename or f"image_{n}", "original_bytes": len(data)}
         if len(data) > settings.max_file_bytes:
             msg = f"file too large: max {settings.max_file_bytes // (1024 * 1024)} MB"
             results.append(ImageResult(**base, error=msg))
+            payloads.append(None)
             continue
         try:
             results.append(ImageResult(**base, **detector.detect(data)))
+            payloads.append(data)
         except ValueError as e:
             results.append(ImageResult(**base, error=str(e)))
+            payloads.append(None)
 
-    batch_id = repo.create_batch(
-        operator_id.strip() or "unknown", [_image_row(n, r) for n, r in enumerate(results, start=1)]
-    )
+    rows = [_image_row(n, r, d) for n, (r, d) in enumerate(zip(results, payloads, strict=True), start=1)]
+    batch_id = repo.create_batch(operator_id.strip() or "unknown", rows)
     return CountsResponse(batch_id=batch_id, images=results)
 
 
@@ -79,6 +91,22 @@ def list_counts(
 ):
     rows, total = repo.list_batches(status, q, limit, offset)
     return RecordsResponse(items=[BatchRecord.from_row(r) for r in rows], total=total)
+
+
+@router.get("/counts/{batch_id}/images", response_model=ImageUrlsResponse)
+def count_images(batch_id: str, repo: RepoDep):
+    """Short-lived URLs for the batch's stored photos, in upload order. url null = photo not stored."""
+    expires = settings.signed_url_seconds
+    try:
+        items = repo.image_urls(batch_id, expires)
+    except NotFound:
+        raise HTTPException(404, "batch not found") from None
+    return ImageUrlsResponse(
+        items=[
+            ImageUrl(image_id=f"img_{i['position']}", filename=i["filename"], url=i["url"], expires_in=expires)
+            for i in items
+        ]
+    )
 
 
 @router.post("/counts/{batch_id}/confirm", response_model=BatchRecord)

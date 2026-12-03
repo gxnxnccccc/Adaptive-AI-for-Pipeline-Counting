@@ -1,4 +1,4 @@
-# Live smoke test for the team API: upload -> confirm -> history -> stats.
+# Live smoke test for the team API: upload -> stored photo urls -> confirm -> history -> stats.
 # Run from Tang\api:  powershell -ExecutionPolicy Bypass -File scripts\smoke.ps1
 # The server must already be running (python -m uvicorn app.main:app --port 8000).
 # Reads no secrets and prints no headers: it only talks to the API over HTTP.
@@ -96,6 +96,29 @@ for ($i = 0; $i -lt $imgs.Count; $i++) {
 $table | Format-Table -AutoSize | Out-String | Write-Host
 Write-Host "  model total = $total"
 
+# 3b. stored photos: good images have a url, the non-image has none; one url really downloads
+Write-Host "== 3b. GET /api/counts/{batch_id}/images"
+$r = Invoke-Api @("$Base/api/counts/$batchId/images")
+Check ($r.Status -eq 200) "images status 200 (got $($r.Status))"
+if ($r.Status -eq 200) {
+    $items = @(($r.Body | ConvertFrom-Json).items)
+    Check ($items.Count -eq ($Count + 1)) "$($Count + 1) image urls (got $($items.Count))"
+    for ($i = 0; $i -lt $items.Count; $i++) {
+        $it = $items[$i]
+        Check ($it.image_id -eq "img_$($i + 1)" -and [int]$it.expires_in -gt 0) "image $($i + 1): id img_$($i + 1), expires_in > 0"
+        if ($i -lt $Count) { Check ([bool]$it.url) "image $($i + 1): url present (stored)" }
+        else               { Check ($null -eq $it.url) "non-image file: url = null (not stored)" }
+    }
+    $first = $items[0].url
+    if ($health.storage -eq "supabase" -and $first) {
+        # the signed URL holds a short-lived token: fetch it, never print it
+        $g = Invoke-Api @($first)
+        Check ($g.Status -eq 200) "signed url download 200 (got $($g.Status))"
+    } elseif ($first) {
+        Check ($first.StartsWith("data:image/")) "memory mode: data:image/ url"
+    }
+} else { Write-Host $r.Body }
+
 # 4. confirm with the model total
 $doNumber = "SMOKE-" + (Get-Date -Format "yyyyMMddHHmmss")
 $body = @{ do_number = $doNumber; actual_amount = $total; notes = "smoke test" }
@@ -140,6 +163,7 @@ Write-Host "do_number: $doNumber"
 if ($health.storage -eq "supabase") {
     Write-Host "Check rows: run scripts\smoke_check.sql in the Supabase SQL editor (replace BATCH_ID_HERE)."
     Write-Host "Clean up:   the commented delete at the bottom of that file."
+    Write-Host "Photos:     Storage -> pipe-images/batches/$batchId/ (not removed by the delete; delete by hand)."
 }
 if ($script:fails -gt 0) { Stop-Smoke }
 Write-Host "ALL CHECKS PASSED" -ForegroundColor Green
