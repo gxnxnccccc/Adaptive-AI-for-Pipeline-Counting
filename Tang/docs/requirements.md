@@ -5,7 +5,7 @@ Sources: Pipe_Detector_App_Documentation_Capstone.pdf, "Update งานเพ�
 ## Core (from project doc)
 - [x] Capture or upload photos of steel pipe stacks (= demo item 1 PASS 2026-11-09; ticked 2026-12-01)
 - [x] Show detection + count result (mock detector; = demo items 2 + 3 PASS 2026-11-09; ticked 2026-12-01)
-- [x] User confirms and submits (`POST /api/counts/{batch_id}/confirm` + Result page; = demo item 5 PASS 2026-11-09 in memory mode; also works against real Supabase (live smoke 2026-12-01); ticked 2026-12-01)
+- [x] User confirms and submits (`POST /api/counts/{batch_id}/confirm` + Result page; = demo item 5 PASS 2026-11-09 in memory mode; also works against real Supabase (live smoke 2026-12-01); ticked 2026-12-01; web flow live check 2026-12-03 (C3, browser, launcher API :8001, storage = supabase "Capstone"): upload 2 generated photos -> 1 removed + 1 added -> Submit DO WEB-SMOKE-0312 -> confirm 200, second confirm 409, history and Dashboard show confirmed 37/37 variance 0, SQL rows match; test batch deleted after. Not covered: real camera photos, real model, phone app)
 - [ ] Send data to backend / company DB over REST (JSON, HTTPS) (REST to own API works, live Supabase passed 2026-12-01; company DB and HTTPS not done)
 
 ## Professor requests
