@@ -1,4 +1,4 @@
--- SPDS migration v4: keep each readable photo in the private Storage bucket pipe-images. NOT APPLIED YET.
+-- SPDS migration v4: keep each readable photo in the private Storage bucket pipe-images.
 -- storage_path = batches/<batch_id>/<images.id>.<ext>; null when the photo was not stored
 -- (detector error, unsupported type, or the upload failed). stored_bytes = size of the stored object.
 -- Written for Supabase Postgres. Apply only after Tang approves. Never edit after applied.
