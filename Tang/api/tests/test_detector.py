@@ -86,7 +86,11 @@ def test_large_image_fast_and_original_coordinates():
     data = _png(img)
     t0 = time.perf_counter()
     res = detect(data)
-    assert time.perf_counter() - t0 < 2.0
+    # Guards the MAX_SIDE downscale, not a product latency target (none agreed, see
+    # api-contract.md "speed"). Measured 2026-12-04, 16 threads: 0.84-1.57 s idle,
+    # up to 1.88 s with every core busy; ~8 s with the downscale removed. 4 s sits
+    # between the two, so CPU contention from parallel jobs no longer flakes it.
+    assert time.perf_counter() - t0 < 4.0
     assert abs(res["count"] - rows * cols) <= 10
     for p in res["pipes"]:
         x, y, bw, bh = p["box"]

@@ -151,7 +151,7 @@ Extra cuts proposed by the planner (need Tang's OK before using them):
 
 ## Risks
 - **Time:** 13 task blocks + 1 buffer in 14 blocks. 6a, 8b and 8c are the fullest; if any runs over a block, apply the cut order immediately instead of working evenings.
-- **Real Supabase:** migrations `20261104_images_excluded.sql` and `20261109_pipes_position.sql` are not applied; without them every upload and confirm with `image_ids` fails. Apply before the first manual end-to-end run (3b), or test against the fake repo only.
+- **Real Supabase:** migrations `20261104_images_excluded.sql` and `20261109_pipes_position.sql` are not applied; without them every upload and confirm with `image_ids` fails. Apply before the first manual end-to-end run (3b), or test against the fake repo only. (applied 2026-12-01/02, see api/README.md)
 - **Uncommitted work:** tasks 5/7/9 are not committed on `tang/dark-ui`. Commit before 3a so the theme change is a clean diff.
 - **Half-dark app between tasks:** after 3a the old pages (Capture, Dashboard) still use `gray-*` classes on a dark background until their task. Demo only from the branch after 10a.
 - **Box coordinates:** boxes are relative to the compressed upload. Using the original file in the viewer would misplace every box on photos larger than 2048 px.
@@ -166,7 +166,7 @@ Extra cuts proposed by the planner (need Tang's OK before using them):
 - Today's bar label hidden when value is 0.
 - Login copy: one second line may still need a full stop (coder could only identify `demoLogin.en`).
 - OPEN with ML team: quality thresholds, `crop_box`, box format.
-- Supabase migrations NOT APPLIED.
+- Supabase migrations NOT APPLIED. (applied 2026-12-01/02, see api/README.md)
 - Live camera on phone over plain http falls back to the native picker (HTTPS decision pending).
 - Manual run against real Supabase not done.
 

@@ -15,8 +15,14 @@ const sha = (() => {
 })()
 const BUILD = `${new Date().toISOString().slice(0, 16).replace('T', ' ')} · ${sha}`
 
-export default defineConfig({
-  define: { __BUILD__: JSON.stringify(BUILD) },
+export default defineConfig(({ mode }) => ({
+  define: {
+    __BUILD__: JSON.stringify(BUILD),
+    // `vite build --mode demo` (npm run build:demo): force same-origin API calls, overriding VITE_API_URL
+    // from .env. Done here, not via .env.demo, because Tang/.gitignore ignores .env.* (and a shell prefix
+    // like `VITE_API_URL= vite build` does not work under cmd on Windows).
+    ...(mode === 'demo' ? { 'import.meta.env.VITE_API_URL': JSON.stringify('') } : {}),
+  },
   plugins: [react(), tailwindcss()],
   resolve: { alias: { '@': path.resolve(import.meta.dirname, './src') } },
   test: {
@@ -24,4 +30,4 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./src/test-setup.ts'],
   },
-})
+}))
