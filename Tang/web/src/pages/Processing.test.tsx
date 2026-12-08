@@ -371,6 +371,21 @@ describe('Processing queue: lifecycle (tester)', () => {
   })
 })
 
+describe('Processing queue: plain http on the LAN (C4 phone run)', () => {
+  it('without crypto.randomUUID (insecure context), picking a photo still adds a row that reaches ready', async () => {
+    const real = globalThis.crypto
+    vi.stubGlobal('crypto', { getRandomValues: (a: Uint8Array) => real.getRandomValues(a) })
+    try {
+      const user = renderPage()
+      await addReady(user, photos(2))
+      expect(rows()).toHaveLength(2)
+      expect(cta()).toHaveTextContent('Upload 2')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+})
+
 describe('Processing queue: camera (6b)', () => {
   it('a camera shot goes through the same add path and reaches ready', async () => {
     const user = renderPage()

@@ -3,10 +3,10 @@
 Sources: Pipe_Detector_App_Documentation_Capstone.pdf, "Update งานเพิ่มเติม" doc (05/11/2026), Plan sheet.
 
 ## Core (from project doc)
-- [x] Capture or upload photos of steel pipe stacks (= demo item 1 PASS 2026-11-09; ticked 2026-12-01)
+- [x] Capture or upload photos of steel pipe stacks (= demo item 1 PASS 2026-11-09; ticked 2026-12-01; C4 phone run (`plans/phone-run.md`, real phone camera photos, phone on Wi-Fi -> "SPDS phone" on the PC, storage = supabase "Capstone"): 2026-12-07 home Wi-Fi, batch `2199af71-6af1-4700-a9f0-01ccd2801cbd` DO5646473 confirmed, 4 phone photos, 4 stored, 0 errors, 38/38; 2026-12-08 campus Wi-Fi, batch `c9f595e1-b0d8-4836-b64d-baf2df7f5439` DO5746464 confirmed, 2 phone photos, 2 stored, 1 excluded at review, 7 submitted; SQL verified. Native camera via the file picker; in-app live camera needs HTTPS)
 - [x] Show detection + count result (mock detector; = demo items 2 + 3 PASS 2026-11-09; ticked 2026-12-01)
-- [x] User confirms and submits (`POST /api/counts/{batch_id}/confirm` + Result page; = demo item 5 PASS 2026-11-09 in memory mode; also works against real Supabase (live smoke 2026-12-01); ticked 2026-12-01; web flow live check 2026-12-03 (C3, browser, launcher API :8001, storage = supabase "Capstone"): upload 2 generated photos -> 1 removed + 1 added -> Submit DO WEB-SMOKE-0312 -> confirm 200, second confirm 409, history and Dashboard show confirmed 37/37 variance 0, SQL rows match; test batch deleted after. Not covered: real camera photos, real model, phone app)
-- [ ] Send data to backend / company DB over REST (JSON, HTTPS) (REST to own API works, live Supabase passed 2026-12-01; company DB and HTTPS not done)
+- [x] User confirms and submits (`POST /api/counts/{batch_id}/confirm` + Result page; = demo item 5 PASS 2026-11-09 in memory mode; also works against real Supabase (live smoke 2026-12-01); ticked 2026-12-01; web flow live check 2026-12-03 (C3, browser, launcher API :8001, storage = supabase "Capstone"): upload 2 generated photos -> 1 removed + 1 added -> Submit DO WEB-SMOKE-0312 -> confirm 200, second confirm 409, history and Dashboard show confirmed 37/37 variance 0, SQL rows match; test batch deleted after. Not covered: real camera photos, real model, phone app. C4 2026-12-07/08: confirm + submit from a real phone browser on real Supabase, batches `2199af71` + `c9f595e1` confirmed (see line 1). Not covered now: real model, RN app, box correction from the phone (proven on the PC in C3), HTTPS live camera)
+- [ ] Send data to backend / company DB over REST (JSON, HTTPS) (REST to own API works, live Supabase passed 2026-12-01; C4 2026-12-07/08: a real phone sent photos + confirm over plain http on the LAN (Vite dev proxy -> API on the PC's localhost) to Supabase "Capstone", batches `2199af71` + `c9f595e1`; company DB and HTTPS not done)
 
 ## Professor requests
 - [ ] P1 Pre-capture guidance: move closer, more/less light, nothing blocking the camera (v1 done 2026-11-09: brightness + blur check only)
@@ -35,3 +35,7 @@ UI: 4-page dark UI (Login, Processing, Result, Dashboard) complete and verified 
   - No auth on `GET /api/counts/{batch_id}/images`: anyone who can reach the API can get the photo URLs
   - Non-web clients can send full-size originals, possibly with EXIF (stored as received): tell Guy to compress in the RN app
   - Photos are uploaded to Storage one by one (sequential)
+- Phone run follow-ups (plan `phone-run`, 2026-12-08):
+  - Upload page: the ✕ (remove photo) is disabled after detection by design (remove on the Review step, stored as excluded) but still looks clickable: hide it or show a hint
+  - `demo/site` (`build:demo`) not rebuilt after the `web/src` change (`lib/id.ts`); whoever rebuilds `demo/site` next picks it up
+  - Delete the phone test batches (rows + storage photos) after the report screenshots (Tang, 2026-12-07)

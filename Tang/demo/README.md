@@ -15,6 +15,8 @@ Data lives in memory and is lost on restart. The detector is a mock.
 - Open the app = double-click **SPDS** on the Desktop. Every start it pulls the latest code (`git pull --ff-only`), installs changed packages, starts the API + web in live mode and opens the browser. New code = close the window and open SPDS again. Nothing to rebuild.
 - Moved or renamed the repo folder? Run `make-shortcut.bat` again.
 - If it says "Could not update automatically", you have local edits or the branch moved: commit/stash them, then reopen.
+- Phone: double-click **SPDS phone** (also made by `make-shortcut.bat`), then open the printed `PHONE: http://<PC IP>:<port>` on a phone on the same Wi-Fi. Only the web port is shared; the API stays on this PC (Vite proxies `/api`).
+- Phone can't open it: Windows Firewall > Allow an app > Node.js, tick **Private**, and set the Wi-Fi profile to Private (guest/campus Wi-Fi may block it: use the phone's hotspot). Close the window when done.
 
 | File | What |
 |---|---|

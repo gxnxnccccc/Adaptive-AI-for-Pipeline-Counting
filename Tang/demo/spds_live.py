@@ -6,12 +6,15 @@ Steps every start:
   2. npm install when web/package-lock.json changed; pip install when api/requirements.txt changed.
   3. API (DEMO_MEMORY, uvicorn --reload) + Vite dev server, each on the first free port.
   4. Wait until the page answers, then open it. Close the window (or Ctrl+C) to stop both.
+--phone ("SPDS phone" shortcut, SPDS-phone.bat): Vite also listens on the LAN and proxies /api + /health
+to the API (SPDS_API_PROXY, see web/vite.config.ts); the API itself stays on 127.0.0.1. Prints the phone URL.
 Standard library only: any Python 3.12+ can run it, no venv needed.
 """
 
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import json
 import os
 import shutil
@@ -101,11 +104,24 @@ def venv_python() -> Path:
     return API / ".venv" / ("Scripts/python.exe" if WIN else "bin/python")
 
 
+def port_busy(port: int) -> bool:
+    """Something answers on 127.0.0.1 or ::1 (Vite alone listens on ::1 only). Wildcard listeners
+    (0.0.0.0, :: as with Vite --host) answer on these too. No IPv6 on the machine -> only 127.0.0.1."""
+    for family, host in ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1")):
+        try:
+            with socket.socket(family) as s:
+                s.settimeout(0.2)  # a refused loopback connect otherwise takes ~2 s on Windows
+                if s.connect_ex((host, port)) == 0:
+                    return True
+        except OSError:
+            pass
+    return False
+
+
 def free_port(start: int) -> int:
     for port in range(start, start + 30):
-        with socket.socket() as s:
-            if s.connect_ex(("127.0.0.1", port)) != 0:
-                return port
+        if not port_busy(port):
+            return port
     sys.exit(f"[SPDS] No free port near {start}.")
 
 
@@ -120,7 +136,80 @@ def wait_for(url: str, seconds: int = 90) -> bool:
     return False
 
 
+def pick_lan_ipv4(addrs: list[str]) -> str | None:
+    """Best address for the phone: first 192.168.*, else 10.*, else 172.16-31.*; anything else -> None.
+    Loopback (127.*), link-local (169.254.*), 0.* and non-IPv4 strings are skipped. Ties keep input order."""
+    def rank(a: str) -> int | None:
+        try:
+            ip = ipaddress.IPv4Address(a)
+        except ValueError:
+            return None
+        if ip in ipaddress.IPv4Network("192.168.0.0/16"):
+            return 0
+        if ip in ipaddress.IPv4Network("10.0.0.0/8"):
+            return 1
+        if ip in ipaddress.IPv4Network("172.16.0.0/12"):
+            return 2
+        return None  # 127.*, 169.254.*, 0.*, public, ...
+
+    ranked = [(r, a) for a in addrs if (r := rank(a)) is not None]
+    return min(ranked, key=lambda t: t[0])[1] if ranked else None
+
+
+def lan_ipv4() -> str | None:
+    """This PC's LAN IPv4. UDP connect() only picks the outgoing interface, no packet is sent.
+    The route address wins when it is private, so VirtualBox/WSL adapters (192.168.56.1, 172.19.*)
+    never beat the real Wi-Fi/hotspot one; otherwise the adapters are ranked by pick_lan_ipv4."""
+    route: list[str] = []
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("8.8.8.8", 80))
+            route.append(s.getsockname()[0])
+    except OSError:
+        pass
+    addrs: list[str] = []
+    try:
+        addrs = [str(i[4][0]) for i in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)]
+    except OSError:
+        pass
+    return pick_lan_ipv4(route) or pick_lan_ipv4(addrs)
+
+
+def build_envs(phone: bool, api_port: int, web_url: str, base_env: dict[str, str]) -> tuple[dict, dict]:
+    """-> (api_env, web_env). PC mode: the web calls the API at localhost. Phone mode: no VITE_API_URL
+    (vite.config.ts forces same-origin calls) and Vite proxies to the API, which stays on 127.0.0.1."""
+    api_env = {**base_env, "DEMO_MEMORY": "true", "CORS_ORIGINS": json.dumps([web_url])}
+    if phone:
+        web_env = {k: v for k, v in base_env.items() if k != "VITE_API_URL"}
+        web_env["SPDS_API_PROXY"] = f"http://127.0.0.1:{api_port}"
+    else:  # a stray SPDS_API_PROXY must not turn PC mode into proxy mode
+        web_env = {k: v for k, v in base_env.items() if k != "SPDS_API_PROXY"}
+        web_env["VITE_API_URL"] = f"http://localhost:{api_port}"  # beats web/.env
+    return api_env, web_env
+
+
+def storage_of(api_port: int) -> str:
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{api_port}/health", timeout=3) as r:
+            return str(json.load(r).get("storage", "?"))
+    except Exception:  # noqa: BLE001 - info line only, never stop the launcher
+        return "?"
+
+
+def phone_info(web_port: int, api_port: int) -> None:
+    ip = lan_ipv4()
+    if ip:
+        say(f"PHONE: http://{ip}:{web_port}   (phone on the same Wi-Fi as this PC)")
+    else:
+        say("PHONE: no Wi-Fi/LAN IPv4 found. Join a Wi-Fi (or the phone's hotspot) and reopen SPDS phone.")
+    storage = storage_of(api_port)
+    note = {"supabase": "", "memory": "   (no Supabase keys in api/.env: data is lost on restart)"}
+    say(f"storage={storage}{note.get(storage, '')}")
+    say("Phone can't open it? Windows Firewall > Allow an app > Node.js: tick Private; Wi-Fi profile must be Private.")
+
+
 def main() -> None:
+    phone = "--phone" in sys.argv[1:]
     say(f"Project folder: {ROOT}")
     if not WEB.exists():
         sys.exit(f"[SPDS] Can't find {WEB}. Run make-shortcut.bat again from your repo folder.")
@@ -131,21 +220,23 @@ def main() -> None:
     web_port = free_port(5173)
     web_url = f"http://localhost:{web_port}"
 
-    api_env = {**os.environ, "DEMO_MEMORY": "true", "CORS_ORIGINS": json.dumps([web_url])}
-    web_env = {**os.environ, "VITE_API_URL": f"http://localhost:{api_port}"}  # beats web/.env
+    api_env, web_env = build_envs(phone, api_port, web_url, dict(os.environ))
+    web_cmd = [npm, "run", "dev", "--", "--port", str(web_port), "--strictPort"] + (["--host"] if phone else [])
     procs = [
         subprocess.Popen(
             [str(venv_python()), "-m", "uvicorn", "app.main:app", "--port", str(api_port), "--reload"],
             cwd=API,
             env=api_env,
         ),
-        subprocess.Popen([npm, "run", "dev", "--", "--port", str(web_port), "--strictPort"], cwd=WEB, env=web_env),
+        subprocess.Popen(web_cmd, cwd=WEB, env=web_env),
     ]
     try:
         say("Starting API and web...")
         if wait_for(f"http://127.0.0.1:{api_port}/health") and wait_for(web_url):
             say(f"OPEN: {web_url}   (login: any ID + password spds)")
             say("Live mode: edit code and the page updates by itself. Close this window to stop.")
+            if phone:
+                phone_info(web_port, api_port)
             webbrowser.open(web_url)
         else:
             say("The app did not start in time. Read the errors above.")
