@@ -72,3 +72,4 @@ One line per decision: date | decision | why | status (proposed / agreed by Tang
 - 2026-12-07 | Second Desktop shortcut "SPDS phone" (`demo/SPDS-phone.bat`, from `make-shortcut.bat`); the "SPDS" shortcut keeps its behaviour | Tang never types commands | agreed (Tang)
 - 2026-12-07 | Keep the phone test batches in "Capstone" until the report screenshots are done, then delete rows + storage photos | screenshots for the report | agreed (Tang)
 - 2026-12-07 | Client-side ids via `web/src/lib/id.ts` `newId()`: `crypto.randomUUID` -> `crypto.getRandomValues` v4 -> `Math.random` fallback | `randomUUID` exists only in secure contexts, so it threw on plain http over the LAN; the id stays in the browser and is never sent to the API | agreed (reviewer PASS)
+- 2026-12-08 | After detection the ✕ is hidden instead of disabled (it could not act there; removal is on Review) | Tang asked to fix "locked ✕ still no interaction" | agreed (Tang)

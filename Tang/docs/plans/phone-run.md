@@ -64,7 +64,7 @@ Not counted as phone runs: 2026-12-07 first attempt (accidentally in the PC brow
 - `crypto.randomUUID()` only exists in secure contexts (https / localhost); plain http over the LAN is not one, so `Processing.tsx` threw a TypeError and no batch started. Fix: `web/src/lib/id.ts` `newId()` (randomUUID -> getRandomValues v4 -> Math.random fallback); test with randomUUID absent written first (failed with the same TypeError). The id is client-side only, never sent to the API.
 - A chat app's in-app browser cannot open the photo picker; open the PHONE URL in Chrome / Safari.
 - The PC's Wi-Fi IP changes per network; an old PHONE URL fails, reopen SPDS phone for the current one.
-- Upload page: the ✕ (remove photo) is disabled after detection by design but still looks clickable -> backlog (`requirements.md`).
+- Upload page: the ✕ (remove photo) is disabled after detection by design but still looks clickable -> backlog (`requirements.md`). Fixed 2026-12-08 (branch `tang/locked-x`): the ✕ is hidden once detection is done; still shown + disabled while uploading, usable before upload and after an API error.
 - Box-level corrections from the phone were not exercised; covered by C3 on the PC (2026-12-03).
 
 Not needed from the phone: second confirm -> 409 (proven in C3 on the PC).

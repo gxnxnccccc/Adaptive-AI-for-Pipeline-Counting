@@ -281,6 +281,21 @@ describe('Processing queue: detect', () => {
     expect(screen.queryByTestId('upload-error')).not.toBeInTheDocument()
   })
 
+  it('after an API error the ✕ is shown, enabled, and removes the row (tester)', async () => {
+    mockUpload.mockRejectedValueOnce(new Error('Upload failed: 503 Service Unavailable'))
+    const user = renderPage()
+    await addReady(user, photos(3))
+    await user.click(cta())
+    await screen.findByTestId('upload-error')
+    const removes = screen.getAllByRole('button', { name: /Remove/ })
+    expect(removes).toHaveLength(3)
+    for (const b of removes) expect(b).toBeEnabled()
+    await user.click(screen.getByRole('button', { name: /Remove IMG_2\.jpg/ }))
+    expect(rows()).toHaveLength(2)
+    expect(screen.queryByRole('button', { name: /Remove IMG_2\.jpg/ })).toBeNull()
+    expect(screen.getAllByRole('button', { name: /Remove/ })).toHaveLength(2)
+  })
+
   it('success: one request with the compressed files, start() with original + upload, then /result', async () => {
     mockUpload.mockResolvedValue({ batch_id: 'b9', images: [img(1, 44), img(2, 40), img(3, 36)] } as CountsResponse)
     const user = renderPage()
@@ -313,6 +328,17 @@ describe('Processing queue: detect', () => {
       expect(p.quality).toEqual(OK)
       expect(p.result.imageId).toBe(`img_${i + 1}`)
     })
+  })
+
+  it('done: rows show no remove button (removing happens on Review)', async () => {
+    mockUpload.mockResolvedValue({ batch_id: 'b3', images: [img(1, 44), img(2, 0, 'cannot decode image')] } as CountsResponse)
+    const user = renderPage()
+    await addReady(user, photos(2))
+    expect(screen.getAllByRole('button', { name: /Remove/ })).toHaveLength(2)
+    await user.click(cta())
+    await screen.findByTestId('done-banner')
+    expect(rows()).toHaveLength(2)
+    expect(screen.queryAllByRole('button', { name: /Remove/ })).toHaveLength(0)
   })
 
   it('a photo the API failed is shown failed with its reason; Review results opens /result', async () => {

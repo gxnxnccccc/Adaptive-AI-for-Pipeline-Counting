@@ -348,7 +348,14 @@ export default function Processing() {
           {rows.length > 0 && (
             <ul data-testid="queue-rows" className="flex flex-col gap-3">
               {rows.map((r) => (
-                <PhotoRow key={r.id} row={r} running={phase === 'running'} removeDisabled={busy} onRemove={remove} />
+                <PhotoRow
+                  key={r.id}
+                  row={r}
+                  running={phase === 'running'}
+                  removeDisabled={busy}
+                  // Done: no ✕ (it could do nothing here); remove a photo on the Review step instead.
+                  onRemove={phase === 'done' ? undefined : remove}
+                />
               ))}
             </ul>
           )}

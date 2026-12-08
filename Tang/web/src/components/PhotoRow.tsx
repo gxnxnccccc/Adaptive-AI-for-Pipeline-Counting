@@ -25,7 +25,8 @@ type Props = {
   // Shared upload + detect phase: every ready row shows "Uploading…".
   running: boolean
   removeDisabled: boolean
-  onRemove: (id: string) => void
+  // Omitted = no ✕ at all (after detect, removing happens on Review).
+  onRemove?: (id: string) => void
 }
 
 type Warning = { icon: LucideIcon; label: Pair; hint: Pair }
@@ -147,9 +148,11 @@ export default function PhotoRow({ row, running, removeDisabled, onRemove }: Pro
           ))}
       </div>
 
-      <Button variant="ghost" size="icon" aria-label={bi(t.remove(name))} disabled={removeDisabled} onClick={() => onRemove(row.id)}>
-        <X aria-hidden="true" className="size-5" />
-      </Button>
+      {onRemove && (
+        <Button variant="ghost" size="icon" aria-label={bi(t.remove(name))} disabled={removeDisabled} onClick={() => onRemove(row.id)}>
+          <X aria-hidden="true" className="size-5" />
+        </Button>
+      )}
     </li>
   )
 }
