@@ -13,6 +13,7 @@ import { useAuth } from '@/lib/auth'
 import { toDetectedImages } from '@/lib/detection'
 import { useDetectionSession, type SessionPhoto } from '@/lib/detection-session'
 import { bi, t, type Pair } from '@/lib/i18n'
+import { newId } from '@/lib/id'
 import { useShell } from '@/lib/shell-context'
 import { preparePhoto, type Prepared } from '@/lib/prepare'
 
@@ -92,7 +93,7 @@ export default function Processing() {
     if (ok.length > room) msgs.push(bi(t.tooMany(MAX_FILES)))
 
     const added: QueueRow[] = ok.slice(0, room).map((original) => {
-      const id = crypto.randomUUID()
+      const id = newId()
       const previewUrl = URL.createObjectURL(original)
       live.current.set(id, previewUrl)
       return { id, original, previewUrl, status: 'queued' }

@@ -39,6 +39,7 @@ Apps never talk to Supabase directly for writes. Everything goes through FastAPI
 | API image | `python:3.12-slim` + uvicorn :8000 | small, same Python as dev | full python image |
 | Web image | `node:20-alpine` build -> `nginx:1.27-alpine` | static bundle served by nginx, tiny final image | `vite preview` |
 | nginx proxy | serves the web on 8080, proxies `/api/` and `/health` to `api`, `client_max_body_size 160m` | same origin = no CORS; 10 x 15 MB uploads fit | CORS config |
+| Phone on LAN | Vite dev server `--host` + dev proxy (`/api`, `/health` -> API on `127.0.0.1`, on when `SPDS_API_PROXY` is set); launcher `spds_live.py --phone` / "SPDS phone" shortcut prints the PHONE URL (PC's Wi-Fi IP). Plain http, so the phone uses the native camera via the file picker | API + secret key stay on localhost, same origin = no CORS; used for the C4 phone run 2026-12-07/08 | API on 0.0.0.0 + CORS; tunnel (HTTPS) |
 | Tests | Vitest + RTL (web), pytest + TestClient (API) | standard | Jest |
 
 ## 3. Supabase setup (draft, apply via migration in week 2-3)
