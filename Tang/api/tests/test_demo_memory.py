@@ -40,7 +40,7 @@ def test_demo_flag_off_still_503(no_keys, monkeypatch):
 @pytest.mark.parametrize("demo,expected", [(True, "memory"), (False, "none")])
 def test_health_storage(no_keys, monkeypatch, demo, expected):
     monkeypatch.setattr(settings, "demo_memory", demo)
-    assert TestClient(app).get("/health").json() == {"status": "ok", "storage": expected}
+    assert TestClient(app).get("/health").json() == {"status": "ok", "storage": expected, "detector": "mock"}
 
 
 def test_health_storage_supabase(monkeypatch):

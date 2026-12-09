@@ -40,7 +40,7 @@ def validation_error(request: Request, exc: RequestValidationError):
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "storage": storage_mode()}
+    return {"status": "ok", "storage": storage_mode(), "detector": settings.detector}
 
 
 # Bundle mode: if demo/site/ (the built web app) exists, this API serves it too, so one process = the whole app.

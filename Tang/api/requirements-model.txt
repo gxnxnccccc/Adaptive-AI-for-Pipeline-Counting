@@ -1,0 +1,2 @@
+# Real YOLO model only (pulls torch, ~hundreds of MB): installed by the launcher when models/best.pt exists, never in Docker/tests.
+ultralytics>=8.4,<8.5

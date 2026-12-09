@@ -1,8 +1,14 @@
+from pathlib import Path
+from typing import Literal
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+API_DIR = Path(__file__).resolve().parents[1]  # Tang/api
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    # protected_namespaces=(): allow the `model_path` field without pydantic's "model_" warning
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", protected_namespaces=())
 
     cors_origins: list[str] = ["http://localhost:5173"]
     supabase_url: str = ""
@@ -12,6 +18,13 @@ class Settings(BaseSettings):
     max_files_per_request: int = 10
     max_file_bytes: int = 15 * 1024 * 1024
     signed_url_seconds: int = 600  # SIGNED_URL_SECONDS: lifetime of photo URLs from GET /api/counts/{id}/images
+
+    # Detector: set by the launcher env, never in api/.env (pytest reads that file too).
+    detector: Literal["mock", "yolo"] = "mock"  # DETECTOR: mock (OpenCV, default) or yolo (needs best.pt + ultralytics)
+    model_path: Path = (API_DIR / ".." / "models" / "best.pt").resolve()  # MODEL_PATH: YOLO weights (gitignored)
+    detector_conf: float = 0.95  # DETECTOR_CONF: YOLO confidence cut-off (Tang's value, D5)
+    detector_imgsz: int = 640  # DETECTOR_IMGSZ: YOLO inference size (model trained at 640)
+    detector_max_det: int = 1000  # DETECTOR_MAX_DET: max boxes per image (Ultralytics default 300 caps big stacks)
 
 
 settings = Settings()
