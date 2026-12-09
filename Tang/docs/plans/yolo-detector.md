@@ -1,0 +1,104 @@
+# Plan: yolo-detector
+
+Status: IN PROGRESS 2026-12-09 (task 1 done, not committed)
+
+Goal: replace the mock detector (OpenCV HoughCircles) with the team's YOLO model **inside the adapter only**, mock still selectable. | Requirement: backlog "Real model integration" (`docs/requirements.md`)
+
+Branch: `tang/yolo-detector` (from `main`). Deadline: **all done by Wed 2026-12-30** (Thu 12-31 = holiday; plan `m5-close` runs first, Tang 2026-12-09) (tester + reviewer PASS + scribe + Tang's live check). Weekdays 08:30-11:30 only.
+Not in scope (backlog): real model in Docker, GPU, web UI for class labels, changing the web `LOW_CONFIDENCE` highlight, retraining, company DB.
+
+## Facts (orchestrator 2026-12-09, code re-checked by planner 2026-12-09)
+| Item | Value |
+|---|---|
+| Model | `best.pt`, 19,185,818 bytes, Ultralytics YOLO11s detect, ultralytics 8.4.x, imgsz 640, 100 epochs, seed 0; val P 0.90 / R 0.86 / mAP50 0.84 / mAP50-95 0.62 |
+| Classes (4) | `c`, `circular pipe`, `no hole pipe`, `rectagular pipe` (typo is in the model) |
+| Source | Game's Google Drive folder "v8" (= latest, Tang 2026-12-09); same file in Hymn's repo. Tang downloads it himself |
+| Licence | ultralytics = AGPL-3.0 |
+| Contract to keep | `detect(bytes) -> {count, crop_box, pipes[{box:[x,y,w,h] ORIGINAL px, confidence 0-1}], quality}`; `count == len(pipes)` (confirm checks removed indexes against `images.model_count`) |
+| Only caller | `api/app/routes/counts.py` `create_counts`: plain `def` (threadpool), catches **only `ValueError`** per image -> that image gets `error`, request still 200. Anything else = 500 for the whole upload |
+| What is stored | `repo._image_rows` copies only `box` + `confidence` per pipe (+ source/removed/position). An extra `label` key is dropped -> no migration |
+| Config | `api/app/config.py` pydantic `Settings(env_file=".env")`, no detector settings yet. NOTE: pytest also reads `api/.env`, so detector selection must NOT live in `api/.env` (tests would pick it up) |
+| Deps | `api/requirements.txt` has opencv + numpy, no torch/ultralytics; `api/.venv` has neither (checked) |
+| Docker | `api/Dockerfile` installs `requirements.txt` only, `DEMO_MEMORY=true` -> stays mock |
+| Launcher | `demo/spds_live.py`: pip installs `api/requirements.txt` when its hash changes; starts uvicorn `--reload` from `api/` with `DEMO_MEMORY=true`; waits 90 s for `/health` |
+| Web | `web/src/lib/detection.ts` reads `box` + `confidence` only; `LOW_CONFIDENCE = 0.5` ("review this pipe" highlight) is a DIFFERENT threshold, not touched here |
+| Real photos | `Tang/samples/` does **not exist yet**. Tang copies his real yard photos (at least 5) into it into `Tang/samples/` (gitignored) |
+| Repo clone state | SPDS clone is on `tang/test-batch-cleanup` with uncommitted `docs/plans/phone-run.md`, `docs/requirements.md`, untracked `docs/benchmarks/`. Tang commits/parks that before Block 1, else `git checkout` + launcher `git pull` stop |
+| Hymn's server (ideas only, not called) | long side <= 1024, `predict(conf=0.25, imgsz=640)`, reads `boxes.xyxy/.conf/.cls`, numbers boxes by center y then x |
+
+## Design
+| Topic | Choice | Why |
+|---|---|---|
+| Selection | `DETECTOR=mock\|yolo` (default `mock`), `MODEL_PATH` (default `../models/best.pt`, relative to `api/`), `DETECTOR_CONF` (default **0.95**, Tang's value), `DETECTOR_IMGSZ` 640, `DETECTOR_MAX_DET` 1000. Set by the launcher env, never in `api/.env` | tests + Docker stay mock with zero setup |
+| Where | `detect()` dispatches to `_detect_mock()` (today's body, unchanged) or `_detect_yolo()`. Shared: `_decode`, `_brightness`, crop_box union | one adapter, same return shape |
+| Input size | feed the full decoded BGR array; Ultralytics letterboxes to 640 and returns xyxy in the **input image's** pixels = original pixels, so no scale-back. (If a pre-resize is ever added, divide by the scale like the mock does) | fewest conversions |
+| Box | xyxy floats -> clamp to image -> `[x0, y0, x1-x0, y1-y0]` ints; drop w/h <= 0 | contract `[x,y,w,h]` ints |
+| Classes | count all 4; NMS `agnostic_nms=True` so one pipe tagged as 2 classes is counted once; additive `label` per pipe (`Pipe.label: str \| None = None`), not stored | Tang skipped Q1 -> default, NOT confirmed by ML team |
+| Order | sort pipes by box center (y, x) like Hymn | stable, human order; index = `pipes.position` |
+| Load | once, lazily on first YOLO call behind a `threading.Lock`; `predict` also behind the lock | FastAPI runs sync routes in a threadpool; one shared Ultralytics model is not documented as thread-safe |
+| Fail fast | `DETECTOR=yolo` + missing file / ultralytics not importable -> `RuntimeError` with a clear message at app startup (module import when yolo), API does not start | a silent fallback to mock would show fake counts as real |
+| Errors | undecodable/empty bytes -> `ValueError` (same as mock, per-image error); inference exceptions are NOT caught -> 500 + log | a crash inside torch is a server bug, not a bad photo; record in decisions |
+| `/health` | add `"detector": "mock"\|"yolo"` (additive) | Tang/launcher see which detector runs |
+
+## Tasks
+1. [x] **Config + switch + ignores + model deps file.** Settings above in `config.py`; `api/requirements-model.txt` = `ultralytics>=8.4,<8.5` only (NOT in `requirements.txt`/Docker); `Tang/.gitignore` += `models/` and `*.pt`; `/health` gets `detector`; `conftest.py` autouse fixture pins `settings.detector = "mock"`. | files: `api/app/config.py`, `api/requirements-model.txt`, `.gitignore`, `api/app/main.py`, `api/tests/conftest.py` | done when: `cd api && .venv/Scripts/python -m pytest -q` all green; `ruff check .` clean; `git check-ignore -v models/best.pt` prints the rule; `requirements.txt` byte-identical; `GET /health` -> `"detector":"mock"`
+   - Result: done 2026-12-09: tester PASS + reviewer PASS; pytest 353 passed (was 348), ruff clean, requirements.txt unchanged, no torch installed, /health shows detector
+2. [ ] **YOLO adapter, test-first with a fake model** (no ultralytics needed). Move today's body to `_detect_mock` untouched; add `_detect_yolo` + lazy locked `_get_model()`; `Pipe.label` optional. Tests inject a fake model (`.predict()` returning `boxes.xyxy/.conf/.cls` numpy + `.names`): xyxy->xywh, clamp at edges, w/h<=0 dropped, sort (y,x), `count == len(pipes)`, crop_box = union, empty -> count 0 / crop_box None, `conf`/`imgsz`/`max_det`/`agnostic_nms` passed to predict, label from `names`, bad bytes -> `ValueError`, 2 threads calling `detect` -> no error; missing model file with `DETECTOR=yolo` -> `RuntimeError` message names the path. | files: `api/app/detector.py`, `api/app/schemas.py`, `api/tests/test_detector_yolo.py` | done when: new tests written first and fail, then pass; all old `test_detector.py` tests pass unchanged; full pytest + ruff green; `pip list` in `.venv` still has no torch
+3. [ ] **Launcher installs + selects the model.** If `Tang/models/best.pt` exists: pip install `requirements-model.txt` when its hash changes (stamp key `model`), API env `DETECTOR=yolo`, `MODEL_PATH=<abs path>`; print `detector=yolo` / `detector=mock (no models/best.pt)`. pip failure -> warn and start with mock (printed loudly). No file -> exactly today's behaviour. | files: `demo/spds_live.py`, `demo/tests/test_spds_live.py`, `demo/README.md` (2 lines) | done when: `api/.venv/Scripts/python -m pytest demo/tests -q` green (new cases: file present/absent -> env; stamp unchanged -> no pip); with the file, launcher window shows `detector=yolo` and `curl :<api>/health` has `"detector":"yolo"`; Tang's torch install time noted
+4. [ ] **Measure on real photos -> Tang picks the threshold.** Script runs the YOLO adapter on every photo in `Tang/samples/`: count at conf 0.25 / 0.50 / 0.75 / 0.95, `agnostic_nms` on vs off (at 0.95 and 0.25), count per class, first-load time, warm s/image (median of 3). Tang gives a hand count per photo. Results table -> Tang. | files: `api/scripts/yolo_sweep.py`, `docs/benchmarks/yolo-conf.md` | done when: table has 1 row per photo + Tang's hand count; Tang answers "keep 0.95" or a new number in chat; that number is the `DETECTOR_CONF` default (changed only on his words)
+5. [ ] **Real-model test + full gate.** Integration test `@skipif` no `models/best.pt` or no ultralytics: real model on 1 sample (or synthetic) -> shape valid, boxes inside image, `count == len(pipes)`. Then tester + reviewer (security: .pt only from Game's Drive, sha256 recorded and equal to Hymn's copy; no `.pt`/`.env` staged; Docker path unchanged). | files: `api/tests/test_detector_yolo_real.py` | done when: tester PASS (pytest green WITH and WITHOUT ultralytics; `npm test` + `npm run build` in `web/` untouched-green); reviewer PASS; `git status` shows no `.pt`
+6. [ ] **Live check + docs.** Tang: switch the SPDS clone to `tang/yolo-detector`, open the **SPDS** shortcut, upload the 5 real photos, check boxes sit on pipes, remove/add one box, confirm a DO; orchestrator verifies rows with read-only SQL. `cd web && npm run build:demo` (CLAUDE.md rule: `api/app` changed; expect no `demo/site` diff, commit only if one). Scribe: `api-contract.md` Field status (below), `decisions.md` lines (D1-D4 + design rows), `requirements.md` tick "Real model integration", `tech-stack.md` (ultralytics, separate file), `problem-log.md` if anything broke. | files: `docs/api-contract.md`, `docs/decisions.md`, `docs/requirements.md`, `docs/tech-stack.md` (+ `docs/problem-log.md`) | done when: Tang says the live run is OK; SQL shows the batch with `model_count` = YOLO count and pipe rows; docs updated; Tang pushes + opens the PR himself
+
+### Notes for later tasks (reviewer, 2026-12-09)
+- Task 2: the fail-fast model check must stay lazy (not at import of `app.main`), otherwise `DETECTOR=yolo` in the shell breaks pytest collection before the conftest pin applies.
+- Task 3: the launcher must pass an ABSOLUTE `MODEL_PATH` (a relative env value resolves against the CWD, not `api/`).
+- Task 2 coder: reword or drop the `protected_namespaces=()` comment in `api/app/config.py:10` (pydantic 2.14 gives no warning without it; if kept, say it is future-proofing).
+
+### api-contract Field status after task 6
+| Field | From | To |
+|---|---|---|
+| box format | OPEN | CONFIRMED: pixels of the original image, `[x,y,w,h]` ints (adapter converts YOLO xyxy) |
+| confidence | OPEN | CONFIRMED 0-1 (YOLO conf); cut-off = `DETECTOR_CONF` (Tang's number after task 4), not set by ML team |
+| crop_box | OPEN | CONFIRMED: computed from pipe boxes (model gives none) |
+| circles vs boxes | OPEN | CONFIRMED: boxes |
+| method | OPEN | CONFIRMED: YOLO11s `best.pt` (Drive "v8"), mock kept for tests/Docker |
+| speed | OPEN | MEASURED on Tang's PC (task 4 numbers), still no agreed target |
+| classes (new row) | - | OPEN: which of the 4 count as a pipe; what is class `c`? -> ask Game |
+
+## Schedule (blocks 08:30-11:30)
+| Date | Block | Work |
+|---|---|---|
+| Wed 12-09 | 0 | Task 1 DONE (not committed). Thu 12-10: Tang commits + pushes it and opens the PR (without `docs/benchmarks/`), downloads `best.pt` to `Tang/models/` any time before Mon 12-21 |
+| Thu 12-10 - Wed 12-16 | - | **paused for `plans/m5-close.md`** (C5-C7, Tang's "C plan first" 2026-12-09) |
+| Thu 12-17 | 1 | Branch `tang/yolo-detector` updated from main (after the m5-close merge). Task 2 (tests first) |
+| Fri 12-18 | 2 | Task 2 finish (tester + reviewer) |
+| Mon 12-21 | 3 | Task 3 (first torch install on Tang's PC) |
+| Tue 12-22 | 4 | Task 4 run on the same 5 camera originals as m5-close + table to Tang; Tang hand-counts |
+| Wed 12-23 | 5 | Tang's threshold answer applied; Task 5 |
+| Thu 12-24 | 6 | Task 6 live check + docs |
+| Fri 12-25 / Mon 12-28 | 7-8 | spare: fix loop (max 3 FAIL loops); also absorbs 1 day of m5-close slip |
+| Tue 12-29 / Wed 12-30 | 9-10 | **buffer**; everything done by Wed 12-30 |
+| Thu 12-31 | - | holiday, no work |
+Sundays 12-13 / 12-20 / 12-27: weekly review (scribe). If task 2 or 3 slips past Tue 12-22, or m5-close needs more than one extra block (past Thu 12-17): cut task 4's agnostic/class columns and the real-model integration test (task 5 -> backlog), keep the threshold table and the live check.
+
+## Decisions needing Tang's yes
+| # | Decision | Default (proposed) | Needed before |
+|---|---|---|---|
+| D1 | New dependency `ultralytics` (pulls torch CPU, ~several hundred MB on Windows). Kept in separate `api/requirements-model.txt`, installed by the launcher only when the model file exists; NOT in `requirements.txt` / Docker / tests | yes, separate file | Task 1 |
+| D2 | Weights at gitignored `Tang/models/best.pt` + `MODEL_PATH` env; the `.pt` is never committed | yes | Task 1 |
+| D3 | Load only the `best.pt` Tang downloaded from Game's Drive "v8" (a `.pt` runs pickle code on load); record its sha256 in `decisions.md`, check it equals Hymn's repo copy | yes | Task 3 |
+| D4 | AGPL-3.0: OK for the capstone (no distribution); company rollout needs AGPL compliance or an Ultralytics licence -> backlog note for the team | yes, note only | Task 1 |
+| D5 | Threshold `DETECTOR_CONF` = 0.95 (Tang 2026-12-09), confirm or change after the task 4 numbers | 0.95 | Task 5 |
+| D6 | Count all 4 classes, `agnostic_nms=True`, extra `label` field (default, not ML-confirmed) | yes | Task 2 |
+
+## OPEN
+- Which classes count as a pipe, and what is class `c`? -> ask Game (default: all 4, D6)
+- Speed target per image on the server? -> ask Game/Opor (we only measure)
+- Does Hymn's repo copy have the same sha256 as the Drive file? -> Tang checks (D3)
+
+## Risks
+- **0.95 cut-off drops real pipes**: YOLO default is 0.25; val recall 0.86 is at the default. At 0.95 the count can be far below the truth on dense stacks. Task 4 shows the numbers; Tang's value is never changed silently. Side effect: with a 0.95 cut-off no pipe is ever below the web `LOW_CONFIDENCE` 0.5, so the "review this pipe" highlight never fires -> backlog note, not changed here.
+- **Double counting across classes / cap**: per-class NMS can count one pipe twice (hence `agnostic_nms`); Ultralytics `max_det` default 300 would cap big stacks (hence 1000). Small pipes in 4000 px photos at imgsz 640 may be missed -> visible in task 4, imgsz change = backlog.
+- **torch install on Tang's PC** (size, time, Windows wheel issues) and startup time (torch import + load must stay under the launcher's 90 s). Mitigation: install only via task 3 path, fail fast with a clear message, mock stays the default.
+- Thread safety: concurrent uploads share one model -> lock (serialises inference; fine for one operator).
+- `api/scripts/compression_benchmark.py` imports `detect`: it stays on mock unless `DETECTOR=yolo` is set (its `MOCK_WARNING` text then is wrong) -> out of scope, note only.
