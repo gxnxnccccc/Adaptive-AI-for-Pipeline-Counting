@@ -3,8 +3,15 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
+from app.config import settings
 from app.main import app
 from app.repo import InMemoryRepo, get_repo
+
+
+@pytest.fixture(autouse=True)
+def mock_detector(monkeypatch):
+    """Every test runs on the mock detector, even if DETECTOR=yolo is set in the shell."""
+    monkeypatch.setattr(settings, "detector", "mock")
 
 
 @pytest.fixture

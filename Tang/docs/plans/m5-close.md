@@ -1,0 +1,73 @@
+# Plan: m5-close (calendar C5 + C6 + C7)
+
+Status: APPROVED 2026-12-09 (Tang: "Yes, defaults + commit", D1-D9 defaults). Not started. Blocked on: YOLO Task 1 commit (Tang says "Commit") and 5 camera originals in `Tang/samples/` (gitignored).
+
+Goal: close milestone M5 = server-side compression of stored photos (C5), SSIM/PSNR result on 5 camera originals (C6), one full phone run on real DB + storage and a freeze (C7). | Requirement: P5 (`requirements.md`, "SSIM/PSNR proof still missing"), `milestones.md` M5, backlog "SSIM/PSNR benchmark report"
+
+Branch: `tang/m5-close` (see D1). Weekdays 08:30-11:30 only. Target: all done Wed 2026-12-16. YOLO tasks 2-6 follow (`plans/yolo-detector.md` Schedule).
+Not in scope: new features, web compression changes (`web/src/lib/compress.ts` stays 2048 px / JPEG 0.8), server resize, AVIF, Pillow, showing stored photos in History, Guy's RN app, real model.
+
+## Facts (planner, code read 2026-12-09)
+| Item | Value |
+|---|---|
+| Storage today | `api/app/repo.py` `_files_to_store()` picks the ext by magic bytes (`_ext`), stores `img["data"]` as received; `_upload()` (Supabase) and `InMemoryRepo.create_batch()` both set `stored_bytes = len(data)` |
+| original_bytes | `api/app/routes/counts.py:61` = `len(data)` = bytes the API received (the web's pre-compression size is never sent) |
+| Detector input | route calls `detector.detect(data)` on the received bytes, then passes the same bytes on as `data`. Detector decodes with `cv2.IMREAD_COLOR` |
+| Shared path | `_files_to_store()` is used by BOTH Supabase and memory repo -> one change point, memory/Docker behave the same |
+| Bucket | `pipe-images`, private, 15 MB, allows jpeg/png/webp (`CONTENT_TYPES`) |
+| Benchmark | `api/scripts/compression_benchmark.py` on main (a606756): 6 settings per photo; `jpeg-80>webp-80` = what server WebP does to a web upload (2nd lossy pass). First run (chat-app photos, NOT evidence): `jpeg-80>webp-80` FAIL (worst SSIM 0.9455), 0.615x bytes of jpeg-80. No row for a server JPEG re-encode |
+| Old results | `docs/benchmarks/compression.{csv,md}` = the chat-app run, untracked; numbers already copied into `plans/compression-benchmark.md` |
+| Libraries | OpenCV + numpy only; Pillow NOT installed (`tech-stack.md` still says Pillow -> fix) |
+| Web History | does not display stored photos (Result page uses local copies), so stored pixel size has no UI effect today |
+| Live tools | `api/scripts/smoke.ps1` uploads files from `Tang/samples/` straight to the API (no web compression) + `smoke_check.sql` (read-only); it says "stored_bytes = original_bytes" -> must change |
+
+## Design (C5)
+| Topic | Choice |
+|---|---|
+| Settings | `STORE_FORMAT=original\|jpeg\|webp`, `STORE_QUALITY=80` in `config.py`. Default decided by Task 2 numbers (D4); `original` = today's behaviour byte for byte |
+| Where | new pure module `api/app/store_codec.py`: `encode_for_storage(data) -> (bytes, ext)`; `_files_to_store()` calls it. `repo.py` stays the only supabase importer |
+| Encode | decode with the SAME flag as the detector (`IMREAD_COLOR`), `cv2.imencode('.webp'/'.jpg', quality)`, no resize (boxes stay in stored pixels) |
+| Keep rule | re-encoded `>=` received bytes -> store the received bytes with their real ext. Not decodable / not jpg-png-webp -> not stored (unchanged) |
+| Detector | untouched; still runs on the received bytes -> counts identical |
+| Bytes | `original_bytes` = bytes received by the API; `stored_bytes` = size of the stored object (`<=` original_bytes) |
+| Type | path ext + content-type follow the STORED bytes (`.webp` / `image/webp`); old and new objects coexist (`image-storage` OPEN 1) |
+| EXIF | re-encode drops it (privacy plus); keep-rule path keeps whatever was received |
+
+## Tasks
+1. [ ] **Benchmark row for a server JPEG re-encode, test first.** Add setting `jpeg-80>jpeg-80` (JPEG 80 made from the decoded `jpeg-80`, = server JPEG re-encode of a web upload). It is NOT a WebP switch candidate. Update the test contract (SETTINGS list, "six rows" -> seven). | files: `api/scripts/compression_benchmark.py`, `api/tests/test_compression_benchmark.py` | done when: new tests fail first, then `cd api && .venv\Scripts\python -m pytest -q` all green; `ruff check .` clean (or only the known old I001); `_recommendation` never names `jpeg-80>jpeg-80`; `requirements.txt` unchanged
+2. [ ] **C6 real run on 5 camera originals.** Tang copies 5 camera originals (own phone camera, sent untouched) into `Tang/samples/`. Orchestrator checks each file has an Exif APP1 segment and prints only counts (no names). Run `.venv\Scripts\python -m scripts.compression_benchmark --dir ..\samples --note "5 camera originals, Tang, 2026-12" --out ..\docs\benchmarks` (overwrites the chat-app files, D2). Reviewer re-runs. Tang reads the table and says the server default (D4). | files: `docs/benchmarks/compression.csv`, `docs/benchmarks/compression.md` | done when: 5 photos x 7 rows, >= 3 with long side > 2048 px, md has no "NOT P5 evidence" line; reviewer's re-run CSV is identical (hash); `git diff --cached --name-only` lists no image; Tang names the default in chat
+3. [ ] **`store_codec.py`, test first (pure, no repo).** `encode_for_storage(data, fmt, quality) -> (bytes, ext)`. Tests on generated images: noisy 3000x2000 JPEG q95 -> webp and jpeg both smaller, ext right, decodes to the same width/height; already-small/flat image where re-encode is not smaller -> received bytes + original ext returned; `original` -> input returned unchanged; PNG input -> configured format; output has no `Exif` APP1 segment; undecodable or not jpg/png/webp -> ext `None` (= do not store, same as `_ext`). | files: `api/app/store_codec.py`, `api/tests/test_store_codec.py` | done when: tests fail first, then pass; full pytest + ruff green; no new import besides cv2/numpy
+4. [ ] **Wire into storage + config default.** `config.py` `store_format`/`store_quality` (default = Tang's D4 answer); `_files_to_store()` uses the codec. Tests with FakeStorage + memory repo: stored object smaller than the upload for a big JPEG; `stored_bytes == len(stored object) < original_bytes`; path ext + content-type = stored format; keep rule -> bytes identical to upload; detector spy receives the RECEIVED bytes and `model_count` is unchanged; Supabase mode and memory mode store identical bytes; `STORE_FORMAT=original` -> every existing `test_image_storage.py` test passes unchanged. | files: `api/app/config.py`, `api/app/repo.py`, `api/tests/test_store_compression.py` | done when: full pytest + ruff green; `test_image_storage.py` untouched and green; tester PASS + reviewer PASS
+5. [ ] **C5 live proof + contract.** Tang starts the API with Supabase keys; `api/scripts/smoke.ps1 -Count 3` (uploads camera originals from `Tang/samples/` directly). Orchestrator runs read-only SQL on "Capstone": new rows have `stored_bytes < original_bytes` and `storage_path` ending in the stored ext; `storage.objects` in `pipe-images` lists those paths with matching size. Update `smoke_check.sql` expectation, `api-contract.md` (original_bytes = received bytes, stored_bytes, ext/content-type follow the stored format, keep rule, EXIF), `tech-stack.md` (Server compression = OpenCV, Quality proof = numpy/OpenCV, no Pillow/scikit-image), `decisions.md` (D3-D9). `cd web && npm run build:demo` (api/app changed; commit `demo/site` only if it changed). | files: `api/scripts/smoke_check.sql`, `docs/api-contract.md`, `docs/tech-stack.md`, `docs/decisions.md` | done when: SQL output pasted in chat shows stored < original for every good image of the smoke batch and the objects exist; docs reviewed PASS
+6. [ ] **C7 phone run + M5 freeze.** Tang opens the "SPDS phone" shortcut (clone on `tang/m5-close`, Chrome/Safari on the phone): upload >= 3 photos -> result -> remove/add one box -> confirm a DO -> see it in History. Orchestrator SQL: batch confirmed, pipe rows corrected, images stored with `stored_bytes <= original_bytes`. Bugs found = fix only (coder -> tester -> reviewer), no features. Scribe: `milestones.md` M5 row (remove "DONE 2026-12-01", new done date + what closed it), `requirements.md` P5 tick only if `jpeg-80` and the chosen server setting PASS on every photo, `plans/compression-benchmark.md` tasks 5-6 done, `plans/image-storage.md` OPEN 1 closed, `problem-log.md` (chat-app photos; any phone bug). | files: `docs/milestones.md`, `docs/requirements.md`, `docs/plans/compression-benchmark.md`, `docs/plans/image-storage.md`, `docs/problem-log.md` | done when: Tang says the phone run is OK; SQL confirms; docs PASS; Tang pushes + opens the PR himself
+
+## Schedule (blocks 08:30-11:30)
+| Date | Work |
+|---|---|
+| Thu 12-10 | Tang: commit YOLO Task 1 (without `docs/benchmarks/`, D2), push, open PR; copy 5 camera originals; answer D1-D3, D5-D7; branch `tang/m5-close`. Task 1, then Task 2 run |
+| Fri 12-11 | Task 2 reviewer re-run + Tang picks D4. Task 3 |
+| Mon 12-14 | Task 4 (tester + reviewer) |
+| Tue 12-15 | Task 5 live proof + docs |
+| Wed 12-16 | Task 6 phone run, fixes, freeze. M5 DONE |
+Slip rule: one extra M5 block takes Thu 12-17 and pushes YOLO by one day (YOLO plan has buffer to 12-30). If no camera originals by Fri 12-11: build Tasks 3-4 with default `jpeg`, run Task 2 the day photos arrive; Task 6 cannot tick P5 until then.
+
+## Decisions needing Tang's yes
+| # | Decision | Default (proposed) | Needed before |
+|---|---|---|---|
+| D1 | Branch base | `tang/m5-close` from main after the YOLO Task 1 PR is merged; if not merged by Fri 12-11 08:30, from main as is (expect a small `config.py` conflict at merge) | Task 1 |
+| D2 | Chat-app results in `docs/benchmarks/` | not committed; overwritten by Task 2 (numbers stay in `plans/compression-benchmark.md`) | Thu commit |
+| D3 | Add benchmark row `jpeg-80>jpeg-80` so a server JPEG default also has SSIM/PSNR proof | yes | Task 1 |
+| D4 | Server default by the LOCKED limits (SSIM >= 0.95, PSNR >= 35 on every photo; WebP needs <= 0.8x jpeg-80 bytes) | `webp` 80 if `jpeg-80>webp-80` passes; else `jpeg` 80 if `jpeg-80>jpeg-80` passes; else `original` and C5 is not closable -> Tang decides | Task 4 |
+| D5 | Settings `STORE_FORMAT` / `STORE_QUALITY`, OpenCV, no new dependency, no Pillow | yes | Task 3 |
+| D6 | No server resize; decode like the detector | yes | Task 3 |
+| D7 | Keep rule: not smaller -> store received bytes + real ext | yes | Task 3 |
+| D8 | `original_bytes` = bytes received by the API (not the phone's file size) | yes, written in api-contract | Task 5 |
+| D9 | Test batches/objects from Tasks 5-6 stay in Supabase; Tang deletes them by hand if wanted (orchestrator: read-only SQL only) | yes | Task 5 |
+
+## OPEN
+- None for the ML team. Thresholds have no source (Hymn/professor never gave one) -> stated as project assumption in the report.
+
+## Risks
+- **Phone path saves little with `jpeg`:** the web already sends JPEG 0.8 / 2048 px, so a server JPEG 80 re-encode may be only a few % smaller or hit the keep rule (stored == original). C5 "smaller" is then proven by Task 5 (camera originals, like a non-web client) and Task 6 only shows `<=`. Say this in the report; WebP would fix it only if `jpeg-80>webp-80` passes (it failed on the chat-app photos).
+- **No camera originals in time** -> Task 2 and the P5 tick slip; code tasks continue (see slip rule).
+- **Two lossy passes on web uploads + benchmark measures at 2048 px only:** non-web full-size uploads (RN app) get a single pass at full size, not measured. Listed as a limit, not fixed.

@@ -38,4 +38,4 @@ UI: 4-page dark UI (Login, Processing, Result, Dashboard) complete and verified 
 - Phone run follow-ups (plan `phone-run`, 2026-12-08):
   - ~~Upload page: the ✕ (remove photo) is disabled after detection by design (remove on the Review step, stored as excluded) but still looks clickable: hide it or show a hint~~ (done 2026-12-08: ✕ hidden after detection, branch `tang/locked-x`)
   - ~~`demo/site` (`build:demo`) not rebuilt after the `web/src` change (`lib/id.ts`); whoever rebuilds `demo/site` next picks it up~~ (done 2026-12-08: `npm run build:demo` on Windows, exit 0; bundle has `newId()` + the ✕ fix, 0 hits for `localhost:8000`, branch `tang/demo-site`)
-  - Delete the phone test batches (rows + storage photos) after the report screenshots (Tang, 2026-12-07)
+  - ~~Delete the phone test batches (rows + storage photos) after the report screenshots (Tang, 2026-12-07)~~ (done 2026-12-09: 8 phone + PC test batches deleted with their images and pipes, storage photos deleted by hand by Tang; SQL check: 0 photos left in `pipe-images`, bucket still private, 2 batches kept)
