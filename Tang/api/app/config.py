@@ -8,7 +8,7 @@ API_DIR = Path(__file__).resolve().parents[1]  # Tang/api
 
 
 class Settings(BaseSettings):
-    # protected_namespaces=(): allow the `model_path` field without pydantic's "model_" warning
+    # protected_namespaces=(): future-proofing for the `model_path` field (pydantic 2.14 does not warn without it)
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", protected_namespaces=())
 
     cors_origins: list[str] = ["http://localhost:5173"]

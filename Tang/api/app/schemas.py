@@ -9,6 +9,7 @@ from app.repo import is_flagged
 class Pipe(BaseModel):
     box: list[int]  # TODO(contract): format/units still OPEN (mock: pixels, [x,y,w,h])
     confidence: float
+    label: str | None = None  # YOLO class name (not stored); mock gives none. TODO(contract): which classes are pipes?
 
 
 class Quality(BaseModel):

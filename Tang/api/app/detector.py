@@ -1,14 +1,20 @@
 """Detector adapter: the ONLY place model output enters the API.
 
-detect(image_bytes) -> {count, crop_box, pipes[{box, confidence}], quality}
-Mock implementation: OpenCV HoughCircles converted to boxes. When the ML team
-picks the real method, replace the body of detect() and keep the return shape.
+detect(image_bytes) -> {count, crop_box, pipes[{box, confidence, label?}], quality}
+settings.detector picks the implementation:
+- "mock" (default): OpenCV HoughCircles converted to boxes (tests, Docker).
+- "yolo": the team's Ultralytics model at settings.model_path, loaded lazily on first use.
+Both return the same shape. ultralytics is imported only inside the YOLO loader.
 """
 
+import threading
 import zlib
+from pathlib import Path
 
 import cv2
 import numpy as np
+
+from app.config import settings
 
 # TODO(contract): box format - pixels or normalized 0-1? [x,y,w,h] or [x1,y1,x2,y2]? (mock: pixels, [x,y,w,h])
 # TODO(contract): confidence - 0-1? which threshold counts as a pipe? (mock: 0-1, all returned)
@@ -54,6 +60,12 @@ def _confidence(gray: np.ndarray, cx: int, cy: int, r: int) -> float:
 
 
 def detect(image_bytes: bytes) -> dict:
+    if settings.detector == "yolo":
+        return _detect_yolo(image_bytes)
+    return _detect_mock(image_bytes)
+
+
+def _detect_mock(image_bytes: bytes) -> dict:
     img = _decode(image_bytes)
     oh, ow = img.shape[:2]
     scale = min(1.0, MAX_SIDE / max(oh, ow))
@@ -117,3 +129,96 @@ def detect(image_bytes: bytes) -> dict:
         crop_box = [x0, y0, x1 - x0, y1 - y0]
 
     return {"count": len(pipes), "crop_box": crop_box, "pipes": pipes, "quality": quality}
+
+
+# --- YOLO (DETECTOR=yolo) ---------------------------------------------------
+
+_model = None  # loaded once by _get_model()
+# One shared Ultralytics model is not documented as thread-safe and sync routes run in a
+# threadpool: loading AND predict both happen under this lock (serialises inference).
+_lock = threading.Lock()
+
+
+def _yolo_class():
+    """Fail fast: model file present and ultralytics importable; returns ultralytics.YOLO."""
+    path = Path(settings.model_path)
+    if not path.is_file():
+        raise RuntimeError(f"DETECTOR=yolo but the model file is missing: {path} (set MODEL_PATH)")
+    try:
+        from ultralytics import YOLO  # heavy (torch): only ever imported here
+    except ImportError as e:
+        raise RuntimeError(
+            f"DETECTOR=yolo but ultralytics cannot be imported ({e}); "
+            f"install api/requirements-model.txt to use the model {path}"
+        ) from e
+    return YOLO
+
+
+def check_detector() -> None:
+    """Called at API startup: DETECTOR=yolo without weights/ultralytics -> RuntimeError, API does not start.
+    Kept out of module import so DETECTOR=yolo in the shell cannot break pytest collection."""
+    if settings.detector == "yolo":
+        _yolo_class()
+
+
+def _get_model():
+    """Caller holds _lock."""
+    global _model
+    if _model is None:
+        _model = _yolo_class()(str(Path(settings.model_path)))
+    return _model
+
+
+def _np(a) -> np.ndarray:
+    """numpy array from numpy input or a torch tensor (.cpu().numpy())."""
+    return a.cpu().numpy() if hasattr(a, "cpu") else np.asarray(a)
+
+
+def _union_box(pipes: list[dict]) -> list[int] | None:
+    """crop_box = union of the pipe boxes ([x, y, w, h]), None when there are none (same as the mock)."""
+    if not pipes:
+        return None
+    x0 = min(p["box"][0] for p in pipes)
+    y0 = min(p["box"][1] for p in pipes)
+    x1 = max(p["box"][0] + p["box"][2] for p in pipes)
+    y1 = max(p["box"][1] + p["box"][3] for p in pipes)
+    return [x0, y0, x1 - x0, y1 - y0]
+
+
+def _detect_yolo(image_bytes: bytes) -> dict:
+    img = _decode(image_bytes)  # bad bytes -> ValueError before the model is touched
+    h, w = img.shape[:2]
+    quality = {"brightness": _brightness(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY))}
+
+    # Full-size image: Ultralytics letterboxes to imgsz and returns xyxy in THIS image's pixels.
+    # agnostic_nms: one pipe tagged as two classes is counted once. Inference errors are not caught.
+    with _lock:
+        results = _get_model().predict(
+            img,
+            conf=settings.detector_conf,
+            imgsz=settings.detector_imgsz,
+            max_det=settings.detector_max_det,
+            agnostic_nms=True,
+            verbose=False,
+        )
+
+    pipes = []
+    for r in results:
+        xyxy = _np(r.boxes.xyxy).reshape(-1, 4)
+        confs = _np(r.boxes.conf).reshape(-1)
+        classes = _np(r.boxes.cls).reshape(-1)
+        for (fx0, fy0, fx1, fy1), conf, cls in zip(xyxy, confs, classes):
+            x0, x1 = (round(min(max(float(v), 0.0), w)) for v in (fx0, fx1))
+            y0, y1 = (round(min(max(float(v), 0.0), h)) for v in (fy0, fy1))
+            if x1 <= x0 or y1 <= y0:
+                continue
+            pipes.append(
+                {
+                    "box": [int(x0), int(y0), int(x1 - x0), int(y1 - y0)],
+                    "confidence": round(float(conf), 2),
+                    "label": str(r.names[int(cls)]),
+                }
+            )
+
+    pipes.sort(key=lambda p: (p["box"][1] + p["box"][3] / 2, p["box"][0] + p["box"][2] / 2))
+    return {"count": len(pipes), "crop_box": _union_box(pipes), "pipes": pipes, "quality": quality}
