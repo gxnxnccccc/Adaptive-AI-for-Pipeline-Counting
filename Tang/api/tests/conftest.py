@@ -14,6 +14,14 @@ def mock_detector(monkeypatch):
     monkeypatch.setattr(settings, "detector", "mock")
 
 
+@pytest.fixture(autouse=True)
+def original_store_for_image_storage(request, monkeypatch):
+    """test_image_storage.py predates server re-encode (m5-close Task 4) and checks stored == uploaded bytes:
+    pin STORE_FORMAT=original there so it stays unchanged. Re-encode is covered by test_store_compression.py."""
+    if request.module.__name__.endswith("test_image_storage"):
+        monkeypatch.setattr(settings, "store_format", "original")
+
+
 @pytest.fixture
 def repo():
     """Every test gets a fresh in-memory DB; nothing talks to Supabase."""
