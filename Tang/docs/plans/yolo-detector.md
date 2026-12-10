@@ -1,10 +1,10 @@
 # Plan: yolo-detector
 
-Status: IN PROGRESS 2026-12-09 (task 1 done, not committed)
+Status: IN PROGRESS 2026-12-10 (tasks 1-2 done; task 2 not committed)
 
 Goal: replace the mock detector (OpenCV HoughCircles) with the team's YOLO model **inside the adapter only**, mock still selectable. | Requirement: backlog "Real model integration" (`docs/requirements.md`)
 
-Branch: `tang/yolo-detector` (from `main`). Deadline: **all done by Wed 2026-12-30** (Thu 12-31 = holiday; plan `m5-close` runs first, Tang 2026-12-09) (tester + reviewer PASS + scribe + Tang's live check). Weekdays 08:30-11:30 only.
+Branch: task 1 on `tang/yolo-detector` (PR #17, merged); task 2 on `tang/yolo-adapter` (from `main`). Deadline: **all done by Wed 2026-12-30** (Thu 12-31 = holiday; plan `m5-close` runs first, Tang 2026-12-09) (tester + reviewer PASS + scribe + Tang's live check). Weekdays 08:30-11:30 only.
 Not in scope (backlog): real model in Docker, GPU, web UI for class labels, changing the web `LOW_CONFIDENCE` highlight, retraining, company DB.
 
 ## Facts (orchestrator 2026-12-09, code re-checked by planner 2026-12-09)
@@ -36,14 +36,15 @@ Not in scope (backlog): real model in Docker, GPU, web UI for class labels, chan
 | Classes | count all 4; NMS `agnostic_nms=True` so one pipe tagged as 2 classes is counted once; additive `label` per pipe (`Pipe.label: str \| None = None`), not stored | Tang skipped Q1 -> default, NOT confirmed by ML team |
 | Order | sort pipes by box center (y, x) like Hymn | stable, human order; index = `pipes.position` |
 | Load | once, lazily on first YOLO call behind a `threading.Lock`; `predict` also behind the lock | FastAPI runs sync routes in a threadpool; one shared Ultralytics model is not documented as thread-safe |
-| Fail fast | `DETECTOR=yolo` + missing file / ultralytics not importable -> `RuntimeError` with a clear message at app startup (module import when yolo), API does not start | a silent fallback to mock would show fake counts as real |
+| Fail fast | `DETECTOR=yolo` + missing file / ultralytics not importable -> `RuntimeError` with a clear message naming `MODEL_PATH`, raised by `check_detector()` in the FastAPI lifespan at app startup (NOT at module import, so pytest collection is never broken), API does not start | a silent fallback to mock would show fake counts as real |
 | Errors | undecodable/empty bytes -> `ValueError` (same as mock, per-image error); inference exceptions are NOT caught -> 500 + log | a crash inside torch is a server bug, not a bad photo; record in decisions |
 | `/health` | add `"detector": "mock"\|"yolo"` (additive) | Tang/launcher see which detector runs |
 
 ## Tasks
 1. [x] **Config + switch + ignores + model deps file.** Settings above in `config.py`; `api/requirements-model.txt` = `ultralytics>=8.4,<8.5` only (NOT in `requirements.txt`/Docker); `Tang/.gitignore` += `models/` and `*.pt`; `/health` gets `detector`; `conftest.py` autouse fixture pins `settings.detector = "mock"`. | files: `api/app/config.py`, `api/requirements-model.txt`, `.gitignore`, `api/app/main.py`, `api/tests/conftest.py` | done when: `cd api && .venv/Scripts/python -m pytest -q` all green; `ruff check .` clean; `git check-ignore -v models/best.pt` prints the rule; `requirements.txt` byte-identical; `GET /health` -> `"detector":"mock"`
    - Result: done 2026-12-09: tester PASS + reviewer PASS; pytest 353 passed (was 348), ruff clean, requirements.txt unchanged, no torch installed, /health shows detector
-2. [ ] **YOLO adapter, test-first with a fake model** (no ultralytics needed). Move today's body to `_detect_mock` untouched; add `_detect_yolo` + lazy locked `_get_model()`; `Pipe.label` optional. Tests inject a fake model (`.predict()` returning `boxes.xyxy/.conf/.cls` numpy + `.names`): xyxy->xywh, clamp at edges, w/h<=0 dropped, sort (y,x), `count == len(pipes)`, crop_box = union, empty -> count 0 / crop_box None, `conf`/`imgsz`/`max_det`/`agnostic_nms` passed to predict, label from `names`, bad bytes -> `ValueError`, 2 threads calling `detect` -> no error; missing model file with `DETECTOR=yolo` -> `RuntimeError` message names the path. | files: `api/app/detector.py`, `api/app/schemas.py`, `api/tests/test_detector_yolo.py` | done when: new tests written first and fail, then pass; all old `test_detector.py` tests pass unchanged; full pytest + ruff green; `pip list` in `.venv` still has no torch
+2. [x] **YOLO adapter, test-first with a fake model** (no ultralytics needed). Move today's body to `_detect_mock` untouched; add `_detect_yolo` + lazy locked `_get_model()`; `Pipe.label` optional. Tests inject a fake model (`.predict()` returning `boxes.xyxy/.conf/.cls` numpy + `.names`): xyxy->xywh, clamp at edges, w/h<=0 dropped, sort (y,x), `count == len(pipes)`, crop_box = union, empty -> count 0 / crop_box None, `conf`/`imgsz`/`max_det`/`agnostic_nms` passed to predict, label from `names`, bad bytes -> `ValueError`, 2 threads calling `detect` -> no error; missing model file with `DETECTOR=yolo` -> `RuntimeError` message names the path. | files: `api/app/detector.py`, `api/app/schemas.py`, `api/tests/test_detector_yolo.py` | done when: new tests written first and fail, then pass; all old `test_detector.py` tests pass unchanged; full pytest + ruff green; `pip list` in `.venv` still has no torch
+   - Result: done 2026-12-10 (a week ahead of 12-17; started after m5-close PR #19 merged, Tang "Start Task 2"), tester PASS + reviewer PASS, not committed. `detect()` dispatches mock|yolo; mock body moved byte-identical to `_detect_mock`; `_detect_yolo` (BGR numpy in, xyxy -> clamped int `[x,y,w,h]`, w/h<=0 dropped, sort by centre (y,x), label = `names[cls]`, crop_box = union, conf rounded 2 dp), lazy `_get_model()` with one lock around load + predict, `_np()` handles tensors. `check_detector()` runs in the lifespan: yolo + missing file / no ultralytics -> API refuses to start, message names `MODEL_PATH` (reviewer saw exit code 3 on a real uvicorn). `Pipe.label: str | None = None` (additive, not stored, no migration); `config.py` protected_namespaces comment reworded. `api/tests/test_detector_yolo.py` 23 tests (20 coder test-first, 19 failed before impl; 3 tester). pytest 432 passed (also with `DETECTOR=yolo` in the shell), ruff clean, no torch/ultralytics in `.venv`, no `.pt` loaded. Response change: mock pipes now carry `"label": null`; web reads only box + confidence, unaffected; `web/src/lib/api-types.ts` not regenerated (no `label`) -> regenerate in Task 6 if wanted
 3. [ ] **Launcher installs + selects the model.** If `Tang/models/best.pt` exists: pip install `requirements-model.txt` when its hash changes (stamp key `model`), API env `DETECTOR=yolo`, `MODEL_PATH=<abs path>`; print `detector=yolo` / `detector=mock (no models/best.pt)`. pip failure -> warn and start with mock (printed loudly). No file -> exactly today's behaviour. | files: `demo/spds_live.py`, `demo/tests/test_spds_live.py`, `demo/README.md` (2 lines) | done when: `api/.venv/Scripts/python -m pytest demo/tests -q` green (new cases: file present/absent -> env; stamp unchanged -> no pip); with the file, launcher window shows `detector=yolo` and `curl :<api>/health` has `"detector":"yolo"`; Tang's torch install time noted
 4. [ ] **Measure on real photos -> Tang picks the threshold.** Script runs the YOLO adapter on every photo in `Tang/samples/`: count at conf 0.25 / 0.50 / 0.75 / 0.95, `agnostic_nms` on vs off (at 0.95 and 0.25), count per class, first-load time, warm s/image (median of 3). Tang gives a hand count per photo. Results table -> Tang. | files: `api/scripts/yolo_sweep.py`, `docs/benchmarks/yolo-conf.md` | done when: table has 1 row per photo + Tang's hand count; Tang answers "keep 0.95" or a new number in chat; that number is the `DETECTOR_CONF` default (changed only on his words)
 5. [ ] **Real-model test + full gate.** Integration test `@skipif` no `models/best.pt` or no ultralytics: real model on 1 sample (or synthetic) -> shape valid, boxes inside image, `count == len(pipes)`. Then tester + reviewer (security: .pt only from Game's Drive, sha256 recorded and equal to Hymn's copy; no `.pt`/`.env` staged; Docker path unchanged). | files: `api/tests/test_detector_yolo_real.py` | done when: tester PASS (pytest green WITH and WITHOUT ultralytics; `npm test` + `npm run build` in `web/` untouched-green); reviewer PASS; `git status` shows no `.pt`
@@ -52,7 +53,15 @@ Not in scope (backlog): real model in Docker, GPU, web UI for class labels, chan
 ### Notes for later tasks (reviewer, 2026-12-09)
 - Task 2: the fail-fast model check must stay lazy (not at import of `app.main`), otherwise `DETECTOR=yolo` in the shell breaks pytest collection before the conftest pin applies.
 - Task 3: the launcher must pass an ABSOLUTE `MODEL_PATH` (a relative env value resolves against the CWD, not `api/`).
-- Task 2 coder: reword or drop the `protected_namespaces=()` comment in `api/app/config.py:10` (pydantic 2.14 gives no warning without it; if kept, say it is future-proofing).
+- Task 2 coder: reword or drop the `protected_namespaces=()` comment in `api/app/config.py:10` (pydantic 2.14 gives no warning without it; if kept, say it is future-proofing). (Done in Task 2: reworded.)
+
+### Notes for later tasks (reviewer, Task 2, 2026-12-10, non-blocking)
+- (a) `detector.py` ~206: `r.boxes` is None only for a classify model -> optional `continue`.
+- (b) `detector.py` ~219: a class id not in `names` -> KeyError -> 500; optional `names.get`.
+- (d) Task 3: the launcher uses `uvicorn --reload`, so a startup RuntimeError kills only the worker and the launcher waits the full 90 s -> launcher should detect the failure (read the log / poll the process) and show the message fast. The lifespan imports ultralytics + torch at startup (counts against the 90 s); the first upload loads the model (optional warm-up in the lifespan); pass an absolute `MODEL_PATH`.
+- (i) Sort by centre y then x can order one physical row by small y differences (same as Hymn) -> note only.
+- (j) Still open for Task 4/5: 0.95 vs recall, the web 0.5 highlight never firing, `compression_benchmark` `MOCK_WARNING` wrong under yolo.
+- (f) `api/tests/test_detector_yolo.py` has LF endings in the working tree (others CRLF); harmless with autocrlf.
 
 ### api-contract Field status after task 6
 | Field | From | To |
@@ -69,10 +78,9 @@ Not in scope (backlog): real model in Docker, GPU, web UI for class labels, chan
 | Date | Block | Work |
 |---|---|---|
 | Wed 12-09 | 0 | Task 1 DONE (not committed). Thu 12-10: Tang commits + pushes it and opens the PR (without `docs/benchmarks/`), downloads `best.pt` to `Tang/models/` any time before Mon 12-21 |
-| Thu 12-10 - Wed 12-16 | - | **paused for `plans/m5-close.md`** (C5-C7, Tang's "C plan first" 2026-12-09) |
-| Thu 12-17 | 1 | Branch `tang/yolo-detector` updated from main (after the m5-close merge). Task 2 (tests first) |
-| Fri 12-18 | 2 | Task 2 finish (tester + reviewer) |
-| Mon 12-21 | 3 | Task 3 (first torch install on Tang's PC) |
+| Thu 12-10 - Wed 12-16 | - | **paused for `plans/m5-close.md`** (C5-C7, Tang's "C plan first" 2026-12-09); ended early: PR #19 merged 12-10 |
+| Thu 12-10 | - | m5-close PR #19 merged -> Tang "Start Task 2". **Task 2 DONE 12-10** (tester + reviewer PASS, not committed), a week ahead of the planned 12-17 / 12-18 |
+| any day from 12-11 | 3 | Task 3 can start as soon as `best.pt` is in `Tang/models/` (first torch install on Tang's PC); planned Mon 12-21 at the latest |
 | Tue 12-22 | 4 | Task 4 run on the same 5 camera originals as m5-close + table to Tang; Tang hand-counts |
 | Wed 12-23 | 5 | Tang's threshold answer applied; Task 5 |
 | Thu 12-24 | 6 | Task 6 live check + docs |
