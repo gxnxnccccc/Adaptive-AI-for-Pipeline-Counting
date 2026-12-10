@@ -15,7 +15,6 @@ Response (proposed):
       "crop_box": [x, y, w, h],
       "pipes": [{ "box": [x, y, w, h], "confidence": 0.93 }],
       "quality": { "brightness": "ok|dark|bright", "blur": "ok|blurry" },
-      "stored_bytes": 210345,
       "original_bytes": 3120000
     }
   ]
@@ -33,8 +32,14 @@ Response shape as above, except: `batch_id` is the DB uuid of the saved **draft*
 **Pipe index** = the 0-based position of a pipe in `images[i].pipes[]` (no extra field). It is stable: stored as `pipes.position` (migration `20261109_pipes_position.sql`, applied to Supabase "Capstone" 2026-12-01) and used by `corrections[].removed` in confirm.
 
 ### Image storage (2026-12-02, plan `image-storage`)
-- Every photo the detector could read (`error` null) and whose bytes are JPEG, PNG or WebP (checked by magic bytes) is uploaded to the **private** Supabase Storage bucket `pipe-images` at `batches/<batch_id>/<images.id>.<ext>` (`ext` = `jpg` | `png` | `webp`). The bytes are stored **as received** (the web already compresses to 2048 px / JPEG 0.8); server-side WebP comes later with the SSIM/PSNR benchmark.
-- New `images` columns (migration `20261202_image_storage.sql`): `storage_path text` (null = not stored) and `stored_bytes integer` (size of the stored object, = `original_bytes` for now).
+- Every photo the detector could read (`error` null) and whose bytes are JPEG, PNG or WebP (checked by magic bytes) is uploaded to the **private** Supabase Storage bucket `pipe-images` at `batches/<batch_id>/<images.id>.<ext>` (`ext` = `jpg` | `png` | `webp`, the type of the **stored** bytes; content-type follows it).
+- New `images` columns (migration `20261202_image_storage.sql`): `storage_path text` (null = not stored) and `stored_bytes integer` (size of the stored object).
+
+### Server compression and byte fields (2026-12-10, plan `m5-close`) - CONFIRMED (our decision, D7/D8; D4 default `jpeg` 80 is provisional)
+- `original_bytes` = the number of bytes the **API received** for that file (D8). It is not the size of the file on the phone: the web client already resizes/re-encodes before upload (2048 px, JPEG 0.8), so for web uploads it is the size after client compression, or the phone file size when the client's keep rule uploads the file unchanged (re-encode not smaller, `web/src/lib/compress.ts`). A file over the 15 MB cap (`MAX_FILE_BYTES`, 15 x 1024 x 1024) is rejected (`error` set, not stored) and its `original_bytes` is the cap + 1 (15728641), not its real size: the API stops reading at cap + 1 bytes.
+- `stored_bytes` = the number of bytes written to the bucket **after the server re-encode** (`api/app/store_codec.py`, OpenCV, no resize). Settings: `STORE_FORMAT` = `jpeg` (default) | `webp` | `original`, `STORE_QUALITY` = 1-100 (default 80). With `jpeg` the stored object is `.jpg` / `image/jpeg`; with `webp` it is `.webp` / `image/webp`.
+- **Keep rule (D7):** if the re-encode is not smaller than the received bytes, the received bytes are stored unchanged with their own ext (`stored_bytes = original_bytes`). So `stored_bytes <= original_bytes` always. A full-size camera photo is normally re-encoded (`stored_bytes < original_bytes`); an already-compressed web upload may hit the keep rule. `STORE_FORMAT=original` always stores the received bytes.
+- **Privacy limit:** EXIF metadata (including GPS location) is dropped **only when the photo is re-encoded**. Photos stored under the keep rule or with `STORE_FORMAT=original` keep the EXIF that came with the upload. (The web client's canvas re-encode also drops EXIF, but its own keep rule uploads the phone file unchanged when the re-encode is not smaller; non-web clients such as the RN app may send EXIF.)
 - Not stored (`storage_path` null): oversize files, files the detector could not read, other file types. Photos later excluded at confirm stay in storage (training data).
 - **Upload failure:** if storing one photo fails, the upload still returns **200**, the row is kept with `storage_path = null` / `stored_bytes = null`, a warning is logged, and `error` stays null (`error` means detection failed and drives `failed_images_today`; the count is still valid).
 - If saving the rows fails after uploads (503), the uploaded objects are removed (best effort) and the batch is rolled back.

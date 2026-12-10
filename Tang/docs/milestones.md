@@ -11,7 +11,7 @@ Today's work = the NEXT unfinished milestone, nothing later. Demo item numbers r
 | M3 | Sun 22 Nov | Mock result: cropped image + boxes + count, tap add/remove, confirm/submit | Full flow works on a real phone | 3, 4, 5 |
 | M4 | Sun 29 Nov | Guidance v1 (brightness/blur), compression v1, history list, demo rehearsal | Rehearsed run, problem log current | 5, 6, 7 |
 | DEMO | Mon 30 Nov | Self checkpoint, prototype with mock detector | | all |
-| M5 | Sun 20 Dec (DONE 2026-12-01) | One API codebase (`docs/plans/merge-api.md`, Option A: keep main, port uuid normalisation + retry-safe confirm + smoke script), Supabase DB live, image storage, compression benchmark (SSIM/PSNR) | One codebase, all tests green, committed; live Supabase test passed. Status: DONE 2026-12-01 (DB reset, code ports, live smoke test vs Supabase passed) | backlog |
+| M5 | Sun 20 Dec (IN PROGRESS) | One API codebase (`docs/plans/merge-api.md`, Option A: keep main, port uuid normalisation + retry-safe confirm + smoke script), Supabase DB live, image storage, compression benchmark (SSIM/PSNR) | One codebase, all tests green, committed; live Supabase test passed. Status: IN PROGRESS (`plans/m5-close.md`). Done: one codebase + Supabase DB live (2026-12-01), storage bucket `pipe-images` (2026-12-02), server compression C5 (live smoke 2026-12-10, stored/original ~0.44). Open: C6 SSIM/PSNR benchmark on 5 camera originals, C7 phone run + freeze (target Wed 2026-12-16) | backlog |
 | M6 | Sun 31 Jan | Real model output integrated | | backlog |
 | M7 | Sun 28 Feb | Real-pipe tests with company photos | | backlog |
 | M8 | Sat 28 Mar | Finalize system + report | | backlog |
