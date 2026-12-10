@@ -1,2 +1,4 @@
 # Real YOLO model only (pulls torch, ~hundreds of MB): installed by the launcher when models/best.pt exists, never in Docker/tests.
-ultralytics>=8.4,<8.5
+# Headless variant (Tang 2026-12-10): same ultralytics, but depends on opencv-python-headless (already in requirements.txt)
+# instead of opencv-python, so it does not overwrite the cv2 package the API uses.
+ultralytics-opencv-headless>=8.4,<8.5
