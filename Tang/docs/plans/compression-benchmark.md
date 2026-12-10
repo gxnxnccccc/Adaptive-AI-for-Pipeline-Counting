@@ -13,7 +13,7 @@ Branch: `tang/compression-benchmark`, cut from `main` **after** `tang/image-stor
 | Tasks 1-4 | DONE: tester PASS, reviewer PASS, re-review PASS. Test-first (tests by the tester, implementation by the coder). 121 benchmark tests and 348 in the full API suite passed (full suite re-run by the main session) |
 | Ruff | `ruff check .` is not clean because of an old I001 in `app/main.py` (not from this work); scripts and tests are clean |
 | Dry run (task 4) | 5 drawings: 30 rows, exit 0, two identical CSV hashes (24b2107d...), 62-70 s per run; `1.jpg` jpeg-80 = 36.700 dB / 0.98051. The report prints "NOT P5 evidence" (0 of 5 photos over 2048 px) |
-| Task 5 (real run) | FIRST RUN DONE 2026-12-02 (see "First real run"), not complete: all 5 photos were saved from a Discord chat (Tang, 2026-12-03), so 0 originals; need 5 camera originals (taken by Tang himself or sent untouched: USB, Google Drive, or as a file) and one re-run with the locked limits. P5 stays open. Reviewer: numbers PASS; wording re-review PASS 2026-12-02 |
+| Task 5 (real run) | FIRST RUN DONE 2026-12-02 (see "First real run"), not complete: all 5 photos were saved from a Discord chat (Tang, 2026-12-03), so 0 originals; need 5 camera originals (taken by Tang himself or sent untouched: USB, Google Drive, or as a file) and one re-run with the locked limits. P5 stays open. Reviewer: numbers PASS; wording re-review PASS 2026-12-02. SECOND RUN 2026-12-10 (plan `m5-close` Task 2, 7 settings, 35 rows, CSV sha256 0c8660d0..., reviewer re-run identical): the 5 photos were re-saved copies of the same chat-app photos (no camera Exif), numbers identical to the first run to 4 decimals; still NOT P5 evidence. `docs/benchmarks/compression.{csv,md}` now hold this run |
 | Task 6 (docs) | WAITS for task 5 and for image storage to be merged (separate commits) |
 | Branch | Code was built in the `tang/image-storage` working tree (uncommitted: new files plus `api/README.md`); it still has to move to `tang/compression-benchmark` |
 
@@ -63,7 +63,7 @@ What the samples mean: 1200 px is below the 2048 cap, so **the resize step never
 
 If O is already <= 2048, R = O and both scores are equal. The `resize-only` row (R, no lossy encode) separates the resize share.
 
-**Settings (6 rows per photo).**
+**Settings (6 rows per photo; 7 since 2026-12-09: plan `m5-close` task 1 added `jpeg-80>jpeg-80`, server JPEG re-encode of a web upload, never recommended).**
 | Name | What | Why |
 |---|---|---|
 | `resize-only` | R, lossless | floor: loss from the resize alone (bytes not reported) |
