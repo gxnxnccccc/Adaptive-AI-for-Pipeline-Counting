@@ -26,7 +26,9 @@ class Settings(BaseSettings):
     # Detector: set by the launcher env, never in api/.env (pytest reads that file too).
     detector: Literal["mock", "yolo"] = "mock"  # DETECTOR: mock (OpenCV, default) or yolo (needs best.pt + ultralytics)
     model_path: Path = (API_DIR / ".." / "models" / "best.pt").resolve()  # MODEL_PATH: YOLO weights (gitignored)
-    detector_conf: float = 0.95  # DETECTOR_CONF: YOLO confidence cut-off (Tang's value, D5)
+    # DETECTOR_CONF: YOLO confidence cut-off 0-1. 0.25 = Ultralytics default, provisional, Tang 2026-12-10
+    # (0.95 gave count 0 on real photos); final value from YOLO Task 4.
+    detector_conf: float = Field(0.25, ge=0, le=1)
     detector_imgsz: int = 640  # DETECTOR_IMGSZ: YOLO inference size (model trained at 640)
     detector_max_det: int = 1000  # DETECTOR_MAX_DET: max boxes per image (Ultralytics default 300 caps big stacks)
 

@@ -4,7 +4,10 @@ Open it with the "SPDS" Desktop shortcut (made once by make-shortcut.bat), which
 Steps every start:
   1. git pull --ff-only (current branch). Local edits or a diverged branch: warn, keep current code.
   2. npm install when web/package-lock.json changed; pip install when api/requirements.txt changed.
+     models/best.pt present: also pip install api/requirements-model.txt (when changed) and run the API with
+     DETECTOR=yolo; pip fails -> loud warning + mock. No file -> mock. DETECTOR set by you -> left alone.
   3. API (DEMO_MEMORY, uvicorn --reload) + Vite dev server, each on the first free port.
+     yolo: the API output is echoed through this launcher, which stops waiting at a startup error.
   4. Wait until the page answers, then open it. Close the window (or Ctrl+C) to stop both.
 --phone ("SPDS phone" shortcut, SPDS-phone.bat): Vite also listens on the LAN and proxies /api + /health
 to the API (SPDS_API_PROXY, see web/vite.config.ts); the API itself stays on 127.0.0.1. Prints the phone URL.
@@ -13,14 +16,17 @@ Standard library only: any Python 3.12+ can run it, no venv needed.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import ipaddress
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 import webbrowser
@@ -32,6 +38,10 @@ TANG = ROOT / "Tang"
 WEB = TANG / "web"
 API = TANG / "api"
 STAMPS = TANG / "demo" / ".live-stamps.json"  # gitignored: last installed lock hashes
+MODEL = TANG / "models" / "best.pt"  # gitignored YOLO weights; present -> DETECTOR=yolo
+MODEL_REQ = API / "requirements-model.txt"  # ultralytics-opencv-headless (+ torch): only installed when MODEL exists
+STARTUP_FAILED = "Application startup failed"  # uvicorn's line when the lifespan (check_detector) raises
+YOLO_WAIT = 180  # s: torch import at API startup is slow; mock keeps wait_for's 90 s
 
 
 def say(msg: str) -> None:
@@ -104,6 +114,116 @@ def venv_python() -> Path:
     return API / ".venv" / ("Scripts/python.exe" if WIN else "bin/python")
 
 
+def install_model_deps() -> bool:
+    """pip install requirements-model.txt into the API venv when its hash changed (stamp key "model").
+    True = packages in place. Failure -> False and NO stamp, so the next start tries again."""
+    stamps = json.loads(STAMPS.read_text()) if STAMPS.exists() else {}
+    req = file_hash(MODEL_REQ)
+    if stamps.get("model") == req:
+        return True
+    say("Model packages changed: pip install ultralytics-opencv-headless + torch (several hundred MB, "
+        "first time can take 5-15 min)...")
+    t0 = time.time()
+    try:  # not captured: pip's progress/errors show in this window
+        ok = subprocess.run([str(venv_python()), "-m", "pip", "install", "-q", "-r", str(MODEL_REQ)],
+                            cwd=API, check=False).returncode == 0
+    except OSError:
+        ok = False
+    if not ok:
+        return False
+    say(f"Model packages installed in {(time.time() - t0) / 60:.1f} min.")
+    stamps["model"] = req
+    STAMPS.write_text(json.dumps(stamps))
+    return True
+
+
+def detector_env(base_env: dict[str, str], has_model: bool, deps_ok: bool, model: Path) -> tuple[dict, str]:
+    """-> (env to add to the API env, the one detector line to print). Pure: no files, no pip.
+    MODEL_PATH is absolute: a relative value would resolve against the API's working directory.
+    yolo also gets YOLO_OFFLINE=1 (no Ultralytics usage events / online checks) unless you set YOLO_OFFLINE."""
+    offline = {} if "YOLO_OFFLINE" in base_env else {"YOLO_OFFLINE": "1"}
+    user = base_env.get("DETECTOR")
+    if user:
+        env = offline if user == "yolo" else {}
+        return env, f"detector={user} (DETECTOR set in your environment, not changed by the launcher)"
+    if not has_model:
+        return {}, "detector=mock (no models/best.pt)"
+    if not deps_ok:
+        return {"DETECTOR": "mock"}, "detector=mock (model packages failed to install, see the warning above)"
+    env = {"DETECTOR": "yolo", "MODEL_PATH": str(model.resolve()), **offline}
+    return env, "detector=yolo (models/best.pt)"
+
+
+def setup_detector(base_env: dict[str, str]) -> tuple[dict, str]:
+    """Model file present (and DETECTOR not set to something else): install its packages, then pick the detector."""
+    has_model = MODEL.is_file()
+    deps_ok = True
+    if has_model and base_env.get("DETECTOR", "yolo") == "yolo":
+        deps_ok = install_model_deps()
+        if not deps_ok:
+            bar = "!" * 72
+            for line in (bar,
+                         "WARNING: installing the model packages (api/requirements-model.txt) FAILED.",
+                         "The app starts with the MOCK detector: counts are NOT from the real model.",
+                         "Read the pip error above (internet? disk space?), then reopen SPDS: it tries again.",
+                         bar):
+                say(line)
+    return detector_env(base_env, has_model, deps_ok, MODEL)
+
+
+def tee_output(proc, sink=None) -> list[str]:
+    """Echo proc.stdout to the window (sink) from a daemon thread; returns the list the lines are added to
+    (first 2000 kept: only the startup lines are ever checked)."""
+    lines: list[str] = []
+
+    def pump() -> None:
+        out = sink or sys.stdout
+        for line in proc.stdout:
+            if len(lines) < 2000:
+                lines.append(line)
+            with contextlib.suppress(OSError, ValueError):  # console gone / encoding: never kill the reader
+                out.write(line)
+                out.flush()
+
+    threading.Thread(target=pump, daemon=True).start()
+    return lines
+
+
+def startup_error(lines: list[str]) -> str | None:
+    """API output -> the error that stopped startup (uvicorn prints STARTUP_FAILED after the traceback), else None."""
+    snap = lines[:]
+    if not any(STARTUP_FAILED in ln for ln in snap):
+        return None
+    errs = [ln.strip() for ln in snap if re.match(r"[\w.]+(Error|Exception)\b", ln)]
+    return errs[-1] if errs else "Application startup failed (see the API errors above)"
+
+
+def _answers(url: str) -> bool:
+    try:
+        with urllib.request.urlopen(url, timeout=2):
+            return True
+    except Exception:  # noqa: BLE001 - not up yet
+        return False
+
+
+def wait_api(url: str, seconds: int, proc, lines: list[str]) -> str | None:
+    """Like wait_for, but gives up as soon as the API reports a startup error or its process exits.
+    (uvicorn --reload: a failed startup kills only the worker, the reloader keeps running.)
+    None = the API answers; else the reason it did not start."""
+    end = time.time() + seconds
+    while True:
+        if _answers(url):
+            return None
+        err = startup_error(lines)
+        if err:
+            return err
+        if proc.poll() is not None:
+            return "the API process exited (see the errors above)"
+        if time.time() >= end:
+            return f"the API did not answer within {seconds} s"
+        time.sleep(0.5)
+
+
 def port_busy(port: int) -> bool:
     """Something answers on 127.0.0.1 or ::1 (Vite alone listens on ::1 only). Wildcard listeners
     (0.0.0.0, :: as with Vite --host) answer on these too. No IPv6 on the machine -> only 127.0.0.1."""
@@ -131,7 +251,7 @@ def wait_for(url: str, seconds: int = 90) -> bool:
         try:
             with urllib.request.urlopen(url, timeout=2):
                 return True
-        except Exception:
+        except Exception:  # noqa: BLE001 - not up yet, keep polling
             time.sleep(0.5)
     return False
 
@@ -215,24 +335,36 @@ def main() -> None:
         sys.exit(f"[SPDS] Can't find {WEB}. Run make-shortcut.bat again from your repo folder.")
     update_code()
     npm = install_deps()
+    det_env, det_line = setup_detector(dict(os.environ))
 
     api_port = free_port(8000)
     web_port = free_port(5173)
     web_url = f"http://localhost:{web_port}"
 
     api_env, web_env = build_envs(phone, api_port, web_url, dict(os.environ))
+    api_env.update(det_env)
+    yolo = api_env.get("DETECTOR") == "yolo"
+    say(det_line)
+    api_cmd = [str(venv_python()), "-m", "uvicorn", "app.main:app", "--port", str(api_port), "--reload"]
     web_cmd = [npm, "run", "dev", "--", "--port", str(web_port), "--strictPort"] + (["--host"] if phone else [])
-    procs = [
-        subprocess.Popen(
-            [str(venv_python()), "-m", "uvicorn", "app.main:app", "--port", str(api_port), "--reload"],
-            cwd=API,
-            env=api_env,
-        ),
-        subprocess.Popen(web_cmd, cwd=WEB, env=web_env),
-    ]
+    if yolo:  # echo the API output through here so a startup error is seen at once (wait_api)
+        api_env["PYTHONUNBUFFERED"] = "1"
+        api = subprocess.Popen(api_cmd, cwd=API, env=api_env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                               text=True, encoding="utf-8", errors="replace")
+        api_lines = tee_output(api)
+    else:
+        api = subprocess.Popen(api_cmd, cwd=API, env=api_env)
+    procs = [api, subprocess.Popen(web_cmd, cwd=WEB, env=web_env)]
     try:
         say("Starting API and web...")
-        if wait_for(f"http://127.0.0.1:{api_port}/health") and wait_for(web_url):
+        api_ok = True
+        if yolo:
+            say("loading model, first start can take a minute...")
+            err = wait_api(f"http://127.0.0.1:{api_port}/health", YOLO_WAIT, api, api_lines)
+            if err:
+                api_ok = False
+                say(f"The API did not start: {err}")
+        if api_ok and (yolo or wait_for(f"http://127.0.0.1:{api_port}/health")) and wait_for(web_url):
             say(f"OPEN: {web_url}   (login: any ID + password spds)")
             say("Live mode: edit code and the page updates by itself. Close this window to stop.")
             if phone:

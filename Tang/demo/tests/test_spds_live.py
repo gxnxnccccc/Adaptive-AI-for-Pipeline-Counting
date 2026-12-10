@@ -7,10 +7,12 @@ Standard library + pytest only; nothing here starts the API, Vite or touches git
 from __future__ import annotations
 
 import importlib
+import io
 import json
 import socket
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -323,6 +325,7 @@ def test_main_wiring(monkeypatch, phone):
     monkeypatch.setattr(sys, "argv", ["spds_live.py"] + (["--phone"] if phone else []))
     monkeypatch.setattr(spds_live, "update_code", lambda: None)
     monkeypatch.setattr(spds_live, "install_deps", lambda: "npm")
+    monkeypatch.setattr(spds_live, "setup_detector", lambda env: ({}, "detector=mock (no models/best.pt)"))
     monkeypatch.setattr(spds_live, "free_port", lambda start: start + 7)
     monkeypatch.setattr(spds_live, "wait_for", lambda url, seconds=90: True)
     monkeypatch.setattr(spds_live, "phone_info", lambda w, a: None)
@@ -346,3 +349,319 @@ def test_main_wiring(monkeypatch, phone):
         assert "SPDS_API_PROXY" not in web.env
     assert api.env["DEMO_MEMORY"] == "true"
     assert json.loads(api.env["CORS_ORIGINS"]) == ["http://localhost:5180"]
+
+
+# ---- detector selection (plan docs/plans/yolo-detector.md task 3; no pip, no torch, no model load) ----
+
+
+def test_detector_env_no_model_is_todays_behaviour():
+    env, line = spds_live.detector_env({}, False, True, Path("C:/x/models/best.pt"))
+    assert env == {}  # DETECTOR not forced: config default (mock) applies, exactly as before
+    assert line == "detector=mock (no models/best.pt)"
+
+
+def test_detector_env_model_present_selects_yolo_with_absolute_path():
+    env, line = spds_live.detector_env({}, True, True, Path("models") / "best.pt")  # relative on purpose
+    assert env["DETECTOR"] == "yolo"
+    assert Path(env["MODEL_PATH"]).is_absolute()
+    assert env["MODEL_PATH"] == str((Path("models") / "best.pt").resolve())
+    assert env["YOLO_OFFLINE"] == "1"  # no Ultralytics usage events / online checks
+    assert set(env) == {"DETECTOR", "MODEL_PATH", "YOLO_OFFLINE"}
+    assert line == "detector=yolo (models/best.pt)"
+
+
+@pytest.mark.parametrize("value", ["0", "", "1"])
+def test_detector_env_respects_user_yolo_offline(value):
+    env, _ = spds_live.detector_env({"YOLO_OFFLINE": value}, True, True, Path("C:/x/models/best.pt"))
+    assert env["DETECTOR"] == "yolo"
+    assert "YOLO_OFFLINE" not in env  # the user's value passes through from the base env untouched
+
+
+def test_detector_env_pip_failed_falls_back_to_mock():
+    env, line = spds_live.detector_env({}, True, False, Path("C:/x/models/best.pt"))
+    assert env == {"DETECTOR": "mock"}
+    assert line.startswith("detector=mock") and "failed" in line
+
+
+@pytest.mark.parametrize("user", ["mock", "yolo"])
+@pytest.mark.parametrize("has_model", [False, True])
+@pytest.mark.parametrize("deps_ok", [False, True])
+def test_detector_env_respects_user_override(user, has_model, deps_ok):
+    env, line = spds_live.detector_env({"DETECTOR": user}, has_model, deps_ok, Path("C:/x/models/best.pt"))
+    # the user's DETECTOR (and MODEL_PATH, if any) pass through untouched; yolo still goes offline
+    assert env == ({"YOLO_OFFLINE": "1"} if user == "yolo" else {})
+    assert line.startswith(f"detector={user} ") and "your environment" in line
+
+
+def test_detector_env_user_yolo_and_user_offline_adds_nothing():
+    env, _ = spds_live.detector_env({"DETECTOR": "yolo", "YOLO_OFFLINE": "0"}, True, True, Path("C:/x/best.pt"))
+    assert env == {}
+
+
+def test_detector_env_mock_never_sets_offline():
+    assert "YOLO_OFFLINE" not in spds_live.detector_env({}, False, True, Path("C:/x/best.pt"))[0]
+    assert "YOLO_OFFLINE" not in spds_live.detector_env({}, True, False, Path("C:/x/best.pt"))[0]
+
+
+def test_detector_env_does_not_mutate_base():
+    base = {"PATH": "p"}
+    spds_live.detector_env(base, True, True, Path("C:/x/models/best.pt"))
+    assert base == {"PATH": "p"}
+
+
+@pytest.fixture
+def model_files(tmp_path, monkeypatch):
+    """Model file, model requirements and stamps all in tmp_path; venv python is a dummy path."""
+    req = tmp_path / "requirements-model.txt"
+    req.write_text("ultralytics-opencv-headless>=8.4,<8.5\n")
+    stamps = tmp_path / ".live-stamps.json"
+    stamps.write_text(json.dumps({"web": "w", "api": "a"}))
+    model = tmp_path / "models" / "best.pt"
+    monkeypatch.setattr(spds_live, "MODEL_REQ", req)
+    monkeypatch.setattr(spds_live, "STAMPS", stamps)
+    monkeypatch.setattr(spds_live, "MODEL", model)
+    monkeypatch.setattr(spds_live, "venv_python", lambda: tmp_path / "py.exe")
+    return {"req": req, "stamps": stamps, "model": model, "tmp": tmp_path}
+
+
+def _record_pip(monkeypatch, returncode=0, raises=None):
+    calls = []
+
+    def fake_run(cmd, cwd=None, check=False, **k):
+        calls.append({"cmd": cmd, "cwd": cwd})
+        if raises:
+            raise raises
+        return subprocess.CompletedProcess(cmd, returncode)
+
+    monkeypatch.setattr(spds_live.subprocess, "run", fake_run)
+    return calls
+
+
+def test_install_model_deps_stamp_unchanged_no_pip(model_files, monkeypatch):
+    stamps = json.loads(model_files["stamps"].read_text())
+    stamps["model"] = spds_live.file_hash(model_files["req"])
+    model_files["stamps"].write_text(json.dumps(stamps))
+    calls = _record_pip(monkeypatch)
+    assert spds_live.install_model_deps() is True
+    assert calls == []
+
+
+def test_install_model_deps_changed_runs_pip_and_writes_stamp(model_files, monkeypatch):
+    calls = _record_pip(monkeypatch, returncode=0)
+    assert spds_live.install_model_deps() is True
+    assert len(calls) == 1
+    assert calls[0]["cmd"] == [str(model_files["tmp"] / "py.exe"), "-m", "pip", "install", "-q", "-r",
+                               str(model_files["req"])]
+    assert calls[0]["cwd"] == spds_live.API
+    stamps = json.loads(model_files["stamps"].read_text())
+    assert stamps == {"web": "w", "api": "a", "model": spds_live.file_hash(model_files["req"])}
+
+
+@pytest.mark.parametrize("kw", [{"returncode": 1}, {"raises": OSError("pip missing")}])
+def test_install_model_deps_failure_writes_no_stamp(model_files, monkeypatch, kw):
+    calls = _record_pip(monkeypatch, **kw)
+    assert spds_live.install_model_deps() is False
+    assert len(calls) == 1
+    assert json.loads(model_files["stamps"].read_text()) == {"web": "w", "api": "a"}  # retried next start
+
+
+def test_setup_detector_no_model_no_pip(model_files, monkeypatch):
+    calls = _record_pip(monkeypatch)
+    env, line = spds_live.setup_detector({})
+    assert calls == []
+    assert (env, line) == ({}, "detector=mock (no models/best.pt)")
+
+
+def test_setup_detector_model_present(model_files, monkeypatch):
+    model_files["model"].parent.mkdir()
+    model_files["model"].write_bytes(b"not loaded, only checked to exist")
+    _record_pip(monkeypatch, returncode=0)
+    env, line = spds_live.setup_detector({})
+    assert env == {"DETECTOR": "yolo", "MODEL_PATH": str(model_files["model"].resolve()), "YOLO_OFFLINE": "1"}
+    assert line == "detector=yolo (models/best.pt)"
+
+
+def test_setup_detector_pip_failure_is_loud_and_uses_mock(model_files, monkeypatch, capsys):
+    model_files["model"].parent.mkdir()
+    model_files["model"].write_bytes(b"x")
+    _record_pip(monkeypatch, returncode=1)
+    env, _line = spds_live.setup_detector({})
+    out = capsys.readouterr().out
+    assert env == {"DETECTOR": "mock"}
+    assert "WARNING" in out and "MOCK" in out
+    assert len([ln for ln in out.splitlines() if ln.strip()]) >= 4  # several lines, hard to miss
+    assert "model" not in json.loads(model_files["stamps"].read_text())
+
+
+def test_setup_detector_user_mock_skips_pip(model_files, monkeypatch):
+    model_files["model"].parent.mkdir()
+    model_files["model"].write_bytes(b"x")
+    calls = _record_pip(monkeypatch)
+    env, line = spds_live.setup_detector({"DETECTOR": "mock"})
+    assert calls == []
+    assert env == {} and line.startswith("detector=mock ") and "your environment" in line
+
+
+# ---- fast failure: API startup error seen in its output ----
+
+_FAIL_LOG = [
+    "INFO:     Started server process [1]\n",
+    "INFO:     Waiting for application startup.\n",
+    "ERROR:    Traceback (most recent call last):\n",
+    '  File "x.py", line 5, in lifespan\n',
+    "RuntimeError: DETECTOR=yolo but ultralytics cannot be imported (No module named 'ultralytics')\n",
+    "\n",
+    "ERROR:    Application startup failed. Exiting.\n",
+]
+
+
+def test_startup_error_none_while_starting():
+    assert spds_live.startup_error(_FAIL_LOG[:5]) is None  # traceback alone: not (yet) a startup failure
+    assert spds_live.startup_error([]) is None
+
+
+def test_startup_error_returns_the_error_line():
+    assert spds_live.startup_error(_FAIL_LOG) == (
+        "RuntimeError: DETECTOR=yolo but ultralytics cannot be imported (No module named 'ultralytics')")
+
+
+def test_startup_error_other_exception_type():
+    log = ["OSError: [WinError 126] Error loading fbgemm.dll\n", "ERROR:    Application startup failed. Exiting.\n"]
+    assert spds_live.startup_error(log) == "OSError: [WinError 126] Error loading fbgemm.dll"
+
+
+def test_startup_error_marker_without_error_line():
+    msg = spds_live.startup_error(["ERROR:    Application startup failed. Exiting.\n"])
+    assert msg and "startup failed" in msg
+
+
+class _PollProc:
+    def __init__(self, code=None):
+        self.code = code
+
+    def poll(self):
+        return self.code
+
+
+def _no_health(monkeypatch):
+    def refuse(url, timeout=0):
+        raise OSError("refused")
+
+    monkeypatch.setattr(spds_live.urllib.request, "urlopen", refuse)
+    monkeypatch.setattr(spds_live.time, "sleep", lambda s: None)
+
+
+def test_wait_api_stops_at_startup_failure(monkeypatch):
+    _no_health(monkeypatch)
+    t0 = time.monotonic()
+    err = spds_live.wait_api("http://127.0.0.1:1/health", 180, _PollProc(None), list(_FAIL_LOG))
+    assert err is not None and "ultralytics cannot be imported" in err
+    assert time.monotonic() - t0 < 5  # not the full 180 s
+
+
+def test_wait_api_stops_when_process_exits(monkeypatch):
+    _no_health(monkeypatch)
+    err = spds_live.wait_api("http://127.0.0.1:1/health", 180, _PollProc(1), [])
+    assert err is not None and "exited" in err
+
+
+def test_wait_api_timeout(monkeypatch):
+    _no_health(monkeypatch)
+    err = spds_live.wait_api("http://127.0.0.1:1/health", 0, _PollProc(None), [])
+    assert err is not None and "0 s" in err
+
+
+def test_wait_api_ok(monkeypatch):
+    class _Resp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *e):
+            return False
+
+    monkeypatch.setattr(spds_live.urllib.request, "urlopen", lambda url, timeout=0: _Resp())
+    assert spds_live.wait_api("http://127.0.0.1:1/health", 180, _PollProc(None), []) is None
+
+
+def test_tee_output_echoes_and_keeps_lines():
+    class _P:
+        stdout = io.StringIO("".join(_FAIL_LOG))
+
+    sink = io.StringIO()
+    lines = spds_live.tee_output(_P(), sink)
+    for _ in range(200):  # reader thread ends at EOF
+        if len(lines) == len(_FAIL_LOG):
+            break
+        time.sleep(0.01)
+    assert lines == _FAIL_LOG
+    assert sink.getvalue() == "".join(_FAIL_LOG)
+
+
+# ---- main() wiring with the detector step ----
+
+
+class _FakeProcKw(_FakeProc):
+    def __init__(self, cmd, cwd=None, env=None, **kw):
+        super().__init__(cmd, cwd, env)
+        self.kw = kw
+        self.stdout = io.StringIO("")
+
+
+def _main_common(monkeypatch, det, wait_api_result=None):
+    started: list = []
+    waited: dict = {}
+    opened: list = []
+    monkeypatch.setattr(sys, "argv", ["spds_live.py"])
+    monkeypatch.setattr(spds_live, "update_code", lambda: None)
+    monkeypatch.setattr(spds_live, "install_deps", lambda: "npm")
+    monkeypatch.setattr(spds_live, "setup_detector", lambda env: det)
+    monkeypatch.setattr(spds_live, "free_port", lambda start: start + 7)
+    monkeypatch.setattr(spds_live, "wait_for", lambda url, seconds=90: True)
+
+    def fake_wait_api(url, seconds, proc, lines):
+        waited.update(url=url, seconds=seconds)
+        return wait_api_result
+
+    monkeypatch.setattr(spds_live, "wait_api", fake_wait_api)
+    monkeypatch.setattr(spds_live.webbrowser, "open", lambda url: opened.append(url))
+    monkeypatch.setattr(spds_live.subprocess, "Popen", lambda cmd, **kw: started.append(_FakeProcKw(cmd, **kw))
+                        or started[-1])
+    monkeypatch.delenv("DETECTOR", raising=False)
+    spds_live.main()
+    return started, waited, opened
+
+
+def test_main_mock_api_started_as_before(monkeypatch, capsys):
+    started, waited, opened = _main_common(monkeypatch, ({}, "detector=mock (no models/best.pt)"))
+    api = started[0]
+    assert api.kw == {}  # same Popen call as before: output straight to the window, no pipe
+    assert "DETECTOR" not in api.env and "MODEL_PATH" not in api.env
+    assert waited == {}  # mock keeps the old 90 s wait_for
+    out = capsys.readouterr().out
+    assert "detector=mock (no models/best.pt)" in out
+    assert "loading model" not in out
+    assert opened == ["http://localhost:5180"]
+
+
+def test_main_yolo_env_pipe_and_long_wait(monkeypatch, capsys):
+    det = ({"DETECTOR": "yolo", "MODEL_PATH": "C:\\abs\\models\\best.pt"}, "detector=yolo (models/best.pt)")
+    started, waited, opened = _main_common(monkeypatch, det)
+    api = started[0]
+    assert api.env["DETECTOR"] == "yolo"
+    assert api.env["MODEL_PATH"] == "C:\\abs\\models\\best.pt"
+    assert api.env["DEMO_MEMORY"] == "true"
+    assert api.env["PYTHONUNBUFFERED"] == "1"
+    assert api.kw["stdout"] is subprocess.PIPE and api.kw["stderr"] is subprocess.STDOUT
+    assert waited == {"url": "http://127.0.0.1:8007/health", "seconds": 180}
+    out = capsys.readouterr().out
+    assert "detector=yolo (models/best.pt)" in out
+    assert "loading model, first start can take a minute" in out
+    assert opened == ["http://localhost:5180"]
+
+
+def test_main_yolo_startup_failure_shown_fast(monkeypatch, capsys):
+    det = ({"DETECTOR": "yolo", "MODEL_PATH": "C:\\abs\\models\\best.pt"}, "detector=yolo (models/best.pt)")
+    _, _, opened = _main_common(monkeypatch, det, wait_api_result="RuntimeError: boom")
+    out = capsys.readouterr().out
+    assert "RuntimeError: boom" in out
+    assert opened == []  # browser not opened on a dead API
