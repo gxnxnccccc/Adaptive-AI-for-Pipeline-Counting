@@ -14,6 +14,7 @@ from functools import cached_property
 from typing import Protocol
 
 from app.config import settings
+from app.store_codec import sniff_ext as _ext  # moved to store_codec (m5-close Task 3)
 
 BATCH_COLUMNS = (
     "id, created_at, operator_id, do_number, status, model_total, actual_amount, notes, confirmed_at"
@@ -133,17 +134,6 @@ def _canonical_uuid(value: str) -> str | None:
         return str(uuid.UUID(value))
     except ValueError:
         return None
-
-
-def _ext(data: bytes) -> str | None:
-    """File type from magic bytes: "jpg" | "png" | "webp", None = do not store."""
-    if data.startswith(b"\xff\xd8\xff"):
-        return "jpg"
-    if data.startswith(b"\x89PNG\r\n\x1a\n"):
-        return "png"
-    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
-        return "webp"
-    return None
 
 
 def _files_to_store(image_rows: list[dict], images: list[dict]) -> list[tuple[dict, str, bytes, str]]:
