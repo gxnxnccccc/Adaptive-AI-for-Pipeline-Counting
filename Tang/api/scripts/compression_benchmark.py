@@ -97,6 +97,7 @@ def _encode(ext: str, img: np.ndarray, *params: int) -> bytes:
 def _encodings(ref: np.ndarray) -> dict[str, bytes]:
     """Setting -> encoded bytes, in row order. resize-only is a lossless PNG."""
     jpeg80 = _encode(".jpg", ref, cv2.IMWRITE_JPEG_QUALITY, 80)
+    upload = _decode(jpeg80)
     return {
         "resize-only": _encode(".png", ref),
         "jpeg-80": jpeg80,
@@ -104,7 +105,9 @@ def _encodings(ref: np.ndarray) -> dict[str, bytes]:
         "webp-80": _encode(".webp", ref, cv2.IMWRITE_WEBP_QUALITY, 80),
         "webp-90": _encode(".webp", ref, cv2.IMWRITE_WEBP_QUALITY, 90),
         # what server-side WebP would do: the API receives the JPEG, not the original
-        "jpeg-80>webp-80": _encode(".webp", _decode(jpeg80), cv2.IMWRITE_WEBP_QUALITY, 80),
+        "jpeg-80>webp-80": _encode(".webp", upload, cv2.IMWRITE_WEBP_QUALITY, 80),
+        # server JPEG re-encode of the same upload; proof for a jpeg default, not a WebP candidate
+        "jpeg-80>jpeg-80": _encode(".jpg", upload, cv2.IMWRITE_JPEG_QUALITY, 80),
     }
 
 

@@ -1,6 +1,7 @@
 from pathlib import Path
 from typing import Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 API_DIR = Path(__file__).resolve().parents[1]  # Tang/api
@@ -18,6 +19,9 @@ class Settings(BaseSettings):
     max_files_per_request: int = 10
     max_file_bytes: int = 15 * 1024 * 1024
     signed_url_seconds: int = 600  # SIGNED_URL_SECONDS: lifetime of photo URLs from GET /api/counts/{id}/images
+    # Stored photo (m5-close C5): re-encode before storing; the detector still gets the received bytes.
+    store_format: Literal["jpeg", "webp", "original"] = "jpeg"  # STORE_FORMAT: D4 jpeg (provisional); original = as received
+    store_quality: int = Field(80, ge=1, le=100)  # STORE_QUALITY: 1-100 checked here, OpenCV would clamp silently
 
     # Detector: set by the launcher env, never in api/.env (pytest reads that file too).
     detector: Literal["mock", "yolo"] = "mock"  # DETECTOR: mock (OpenCV, default) or yolo (needs best.pt + ultralytics)

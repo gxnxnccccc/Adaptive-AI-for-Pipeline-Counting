@@ -13,7 +13,7 @@ Sources: Pipe_Detector_App_Documentation_Capstone.pdf, "Update งานเพ�
 - [ ] P2 Panorama capture: **OPEN**, meaning unclear. Ask the professor before building
 - [x] P3 Multiple photos per capture/upload (PASS 2026-11-09)
 - [x] P4 After capture, show the cropped pipe-only area (so car exhaust pipes etc. are not counted) (PASS 2026-11-09)
-- [ ] P5 Compress stored images, visible quality must match the original (prove with SSIM/PSNR) (v1 done 2026-11-09: compression + sizes shown; SSIM/PSNR proof still missing)
+- [ ] P5 Compress stored images, visible quality must match the original (prove with SSIM/PSNR) (v1 done 2026-11-09: compression + sizes shown; server compression (C5, `STORE_FORMAT=jpeg` 80) stores files smaller than the originals (2026-12-10, live smoke, ratio ~0.44, `plans/m5-close.md` Task 5); SSIM/PSNR proof on camera originals (C6) still missing -> not ticked)
 - [ ] P6 Study case: try one new method that could become the project's innovation
 - [ ] P7 Log every problem for the report -> `docs/problem-log.md`
 
@@ -33,7 +33,7 @@ UI: 4-page dark UI (Login, Processing, Result, Dashboard) complete and verified 
 - Real model integration, push to company DB, auth, panorama, SSIM/PSNR benchmark report, usability test
 - Image storage, known limits (plan `image-storage`, 2026-12-02):
   - No auth on `GET /api/counts/{batch_id}/images`: anyone who can reach the API can get the photo URLs
-  - Non-web clients can send full-size originals, possibly with EXIF (stored as received): tell Guy to compress in the RN app
+  - Non-web clients can send full-size originals, possibly with EXIF (with the default `STORE_FORMAT=jpeg` the server re-encode drops EXIF; it is kept only when the keep rule stores the received bytes or with `STORE_FORMAT=original`): tell Guy to compress in the RN app
   - Photos are uploaded to Storage one by one (sequential)
 - Phone run follow-ups (plan `phone-run`, 2026-12-08):
   - ~~Upload page: the ✕ (remove photo) is disabled after detection by design (remove on the Review step, stored as excluded) but still looks clickable: hide it or show a hint~~ (done 2026-12-08: ✕ hidden after detection, branch `tang/locked-x`)

@@ -23,7 +23,7 @@ class ImageResult(BaseModel):
     pipes: list[Pipe] = []  # list index = pipe index used by confirm `corrections[].removed`
     quality: Quality | None = None
     original_bytes: int
-    # TODO(contract): stored_bytes omitted until image storage exists
+    # stored_bytes is not in the upload response: it lives on the images row (api-contract "Image storage")
     error: str | None = None
 
 

@@ -7,7 +7,10 @@ from public.batches
 where id = 'BATCH_ID_HERE';
 
 -- 2. Images. Expect: -Count + 1 rows; the last one (the non-image file) has error set and model_count 0; excluded = false on all.
---    Good photos: storage_path = batches/<batch_id>/<id>.<jpg|png|webp>, stored_bytes = original_bytes.
+--    Good photos: storage_path = batches/<batch_id>/<id>.<ext>, stored_bytes set. With STORE_FORMAT=jpeg (default,
+--    quality STORE_QUALITY=80) a full-size camera photo is re-encoded: stored_bytes < original_bytes and ext = jpg.
+--    A photo that is already small/compressed (e.g. the web's 2048 px JPEG 0.8) may hit the keep rule: re-encode not
+--    smaller -> stored_bytes = original_bytes and the original ext (jpg | png | webp). STORE_FORMAT=original: always the keep case.
 --    Non-image file: storage_path and stored_bytes null.
 select id, position, filename, original_bytes, model_count, mean_confidence, brightness, error, excluded,
        storage_path, stored_bytes
@@ -35,6 +38,20 @@ select name, metadata->>'size' as size, metadata->>'mimetype' as mimetype, creat
 from storage.objects
 where bucket_id = 'pipe-images' and name like 'batches/BATCH_ID_HERE/%'
 order by name;
+
+-- 5. Compression per stored photo (C5 proof). Expect: -Count rows. Re-encoded camera photo: ratio < 1, ext = jpg.
+--    Keep rule: ratio = 1.000 and the original ext. Never ratio > 1.
+select position, original_bytes, stored_bytes,
+       round(stored_bytes::numeric / original_bytes, 3) as ratio,
+       substring(storage_path from '\.([a-z]+)$') as ext
+from public.images
+where batch_id = 'BATCH_ID_HERE' and error is null and storage_path is not null
+order by position;
+
+-- 6. Object count in the bucket for this batch. Expect: n = -Count (number of good images; the non-image file is not stored).
+select count(*) as n
+from storage.objects
+where bucket_id = 'pipe-images' and name like 'batches/BATCH_ID_HERE/%';
 
 -- CLEANUP (writes!). Uncomment and run only when done; images and pipes go with it (on delete cascade).
 -- delete from public.batches where id = 'BATCH_ID_HERE';

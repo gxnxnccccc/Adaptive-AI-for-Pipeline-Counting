@@ -1,5 +1,7 @@
 # Live smoke test for the team API: upload -> stored photo urls -> confirm (with corrections) -> history -> stats.
-# Run from Tang\api:  powershell -ExecutionPolicy Bypass -File scripts\smoke.ps1
+# Run from Tang\api:  powershell -ExecutionPolicy Bypass -File scripts\smoke.ps1 [-Dir <photo folder>] [-Count 3]
+# Sends the first -Count .jpg/.jpeg/.png/.webp files of -Dir (default Tang\samples) untouched (no client compression),
+# plus one generated non-image file. Prints counts, sizes and the batch_id only, never file names or paths.
 # The server must already be running (python -m uvicorn app.main:app --port 8000).
 # Reads no secrets and prints no headers: it only talks to the API over HTTP.
 # With storage = supabase it WRITES REAL ROWS (one batch). Cleanup: see scripts\smoke_check.sql.
@@ -53,13 +55,14 @@ Check ($health.storage -in @("supabase", "memory")) "storage is supabase or memo
 if ($health.storage -eq "supabase") { Write-Host "  NOTE: writes real rows to Supabase." -ForegroundColor Yellow }
 
 # 2. pick files (+ one non-image file to test per-image errors)
-Write-Host "== 2. Pick $Count images from $Dir"
-if (-not (Test-Path $Dir)) { Write-Host "Folder not found: $Dir"; Stop-Smoke }
+# Privacy: prints only counts and sizes, never file names or folder paths.
+Write-Host "== 2. Pick $Count images from the photo folder (-Dir)"
+if (-not (Test-Path $Dir)) { Write-Host "Photo folder not found (check -Dir)."; Stop-Smoke }
 $files = @(Get-ChildItem $Dir -File |
     Where-Object { $_.Extension -match '^\.(jpg|jpeg|png|webp)$' } |
     Sort-Object Name | Select-Object -First $Count)
-if ($files.Count -lt $Count) { Write-Host "Need $Count images in $Dir, found $($files.Count)."; Stop-Smoke }
-$files | ForEach-Object { Write-Host "  $($_.Name)" }
+if ($files.Count -lt $Count) { Write-Host "Need $Count images in the photo folder, found $($files.Count)."; Stop-Smoke }
+for ($i = 0; $i -lt $files.Count; $i++) { Write-Host "  image $($i + 1): $($files[$i].Length) bytes" }
 $fake = Join-Path ([System.IO.Path]::GetTempPath()) "smoke_not_an_image.jpg"
 [System.IO.File]::WriteAllText($fake, "this is not an image", $utf8)
 
@@ -87,11 +90,12 @@ for ($i = 0; $i -lt $imgs.Count; $i++) {
     }
     if ($i -lt $Count) {
         Check (-not $img.error -and $img.count -eq @($img.pipes).Count) "image $($i + 1): no error, count == pipes length"
+        Check ([long]$img.original_bytes -eq $files[$i].Length) "image $($i + 1): original_bytes = bytes sent ($($files[$i].Length), got $($img.original_bytes))"
         $total += [int]$img.count
     } else {
         Check ([bool]$img.error -and -not $img.count) "non-image file: has error, no count"
     }
-    $table += [pscustomobject]@{ image_id = $img.image_id; filename = $img.filename; count = $img.count; error = $img.error }
+    $table += [pscustomobject]@{ image_id = $img.image_id; original_bytes = $img.original_bytes; count = $img.count; error = $img.error }
 }
 $table | Format-Table -AutoSize | Out-String | Write-Host
 Write-Host "  model total = $total"

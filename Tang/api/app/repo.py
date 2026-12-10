@@ -14,6 +14,8 @@ from functools import cached_property
 from typing import Protocol
 
 from app.config import settings
+from app.store_codec import encode_for_storage
+from app.store_codec import sniff_ext as _ext  # noqa: F401 (re-export: test_image_storage imports it)
 
 BATCH_COLUMNS = (
     "id, created_at, operator_id, do_number, status, model_total, actual_amount, notes, confirmed_at"
@@ -135,24 +137,15 @@ def _canonical_uuid(value: str) -> str | None:
         return None
 
 
-def _ext(data: bytes) -> str | None:
-    """File type from magic bytes: "jpg" | "png" | "webp", None = do not store."""
-    if data.startswith(b"\xff\xd8\xff"):
-        return "jpg"
-    if data.startswith(b"\x89PNG\r\n\x1a\n"):
-        return "png"
-    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
-        return "webp"
-    return None
-
-
 def _files_to_store(image_rows: list[dict], images: list[dict]) -> list[tuple[dict, str, bytes, str]]:
     """-> [(image row, storage path, bytes, content type)] for images that carry storable `data`.
-    Path: batches/<batch_id>/<images.id>.<ext> (migration 20261202_image_storage.sql)."""
+    Bytes = `data` re-encoded per STORE_FORMAT/STORE_QUALITY (store_codec; keep rule, ext None = not stored).
+    Path: batches/<batch_id>/<images.id>.<ext of the stored bytes> (migration 20261202_image_storage.sql)."""
     out = []
     for row, img in zip(image_rows, images, strict=True):
-        data = img.get("data")
-        ext = _ext(data) if data else None
+        data, ext = img.get("data"), None
+        if data:
+            data, ext = encode_for_storage(data, settings.store_format, settings.store_quality)
         if ext:
             out.append((row, f"batches/{row['batch_id']}/{row['id']}.{ext}", data, CONTENT_TYPES[ext]))
     return out

@@ -27,14 +27,14 @@ Apps never talk to Supabase directly for writes. Everything goes through FastAPI
 | Dialog / toast | hand-rolled ConfirmDialog + Toast | no shadcn AlertDialog / sonner deps for 2 small components | shadcn AlertDialog, sonner |
 | Web state/data | TanStack Query | upload status, retries, caching | fetch + useState |
 | Camera/upload | `<input type="file" accept="image/*" capture multiple>` | every phone browser, multi-image (P3) | `getUserMedia` (later, live guidance P1) |
-| Client compression | canvas -> WebP/JPEG resize before upload | smaller uploads on factory Wi-Fi (P5) | browser-image-compression |
+| Client compression | canvas -> JPEG (quality 0.8, long side 2048 px) resize before upload; the phone file is sent unchanged if the JPEG is not smaller | smaller uploads on factory Wi-Fi (P5) | browser-image-compression |
 | Pre-capture guidance v1 | brightness (mean pixel) + blur (edge variance) on a small canvas copy | no ML needed | OpenCV.js |
 | API | FastAPI + Pydantic | same language as the model team, auto docs at `/docs` | Node |
 | DB + storage | **Supabase** (Postgres + Storage), `supabase-py` from FastAPI | one service, real SQL for the report, dashboard to show the professor, MCP connector for Claude Code | Firebase |
 | Shared types | `openapi-typescript` from FastAPI's `/openapi.json` | web + RN can't drift from the API | hand-written |
 | Mock detector | OpenCV `HoughCircles` in `api/app/detector.py` | real-ish circles from real photos = a working baseline; ML model replaces it later | random fake data |
-| Server compression | Pillow -> WebP (or AVIF), tuned quality | P5, measurable | JPEG re-encode |
-| Quality proof (P5) | SSIM + PSNR (scikit-image), original vs compressed | numbers for the report | visual check |
+| Server compression | OpenCV (already a dependency, no Pillow) re-encode in `api/app/store_codec.py`: `STORE_FORMAT` jpeg (default) / webp / original, `STORE_QUALITY` 80; keep rule if not smaller | P5, measurable, no new dependency | Pillow -> WebP |
+| Quality proof (P5) | SSIM + PSNR with numpy + OpenCV (`api/scripts/compression_benchmark.py`), original vs compressed | numbers for the report, no scikit-image | visual check |
 | Docker Compose | `docker-compose.yml`: `api` + `web` services | a friend runs the whole demo with one command, no keys (API uses `DEMO_MEMORY`) | run uvicorn + npm by hand |
 | API image | `python:3.12-slim` + uvicorn :8000 | small, same Python as dev | full python image |
 | Web image | `node:20-alpine` build -> `nginx:1.27-alpine` | static bundle served by nginx, tiny final image | `vite preview` |
@@ -52,7 +52,7 @@ Tables:
 
 `final_count` per image = pipes where removed = false. User corrections are kept (source/removed), never overwritten, so they double as training data (P6 idea).
 
-Storage: private bucket `pipe-images`, path `batches/<batch_id>/<images.id>.<ext>`, where `ext` is the real type of the received file (`jpg` / `png` / `webp`) for now; WebP is decided later with the SSIM/PSNR benchmark. Clients get short-lived signed URLs from the API (the web Result page still uses its local copies).
+Storage: private bucket `pipe-images`, path `batches/<batch_id>/<images.id>.<ext>`, where `ext` is the type of the stored bytes: `jpg` after the default server re-encode (`STORE_FORMAT=jpeg`), or the received file's own type (`jpg` / `png` / `webp`) under the keep rule or `STORE_FORMAT=original`. Clients get short-lived signed URLs from the API (the web Result page still uses its local copies).
 
 The bucket and the columns `images.storage_path` + `images.stored_bytes` come from `20261202_image_storage.sql`: **APPLIED** to "Capstone" 2026-12-02; live smoke passed 2026-12-02.
 

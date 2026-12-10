@@ -16,14 +16,15 @@ Task 1 signatures (images are uint8 BGR arrays, h x w x 3, as cv2.imdecode(IMREA
 Task 2 signature:
 
     run_photo(data: bytes, detect: Callable[[bytes], dict] | None = app.detector.detect) -> list[dict]
-        Six rows, in SETTINGS order (below). Each row is a plain dict with exactly the keys of
+        Seven rows, in SETTINGS order (below). Each row is a plain dict with exactly the keys of
         FIELDS (below), in that order, so it can go straight into csv.DictWriter.
         ValueError when data cannot be decoded (empty bytes included).
 
         O = the decoded source, R = O resized to target_size (INTER_AREA; R is O when no resize),
         E = the decoded encoding ("resize-only": E = R).
-        Encodings are cv2.imencode with only the quality set. "jpeg-80>webp-80" is WebP 80 of the
-        decoded "jpeg-80", the others are made from R.
+        Encodings are cv2.imencode with only the quality set. "jpeg-80>webp-80" is WebP 80 and
+        "jpeg-80>jpeg-80" is JPEG 80 of the decoded "jpeg-80" (server WebP / server JPEG re-encode of
+        a web upload), the others are made from R.
 
         setting                         name from SETTINGS
         source_width, source_height     size of O
@@ -85,7 +86,8 @@ Task 3 command, from api/ (real command: python -m scripts.compression_benchmark
                          Last, a "## Limits" section (the plan's limits: Chrome, INTER_AREA, WebP).
 
         A WebP setting (webp-80, webp-90, jpeg-80>webp-80) qualifies when its Quality is PASS and its
-        mean bytes are <= 0.8 x the jpeg-80 mean bytes.
+        mean bytes are <= 0.8 x the jpeg-80 mean bytes. "jpeg-80>jpeg-80" is never named: it is
+        not a WebP switch candidate (its row is proof for a server JPEG re-encode).
             "Recommendation: plan a switch to <qualifying settings, comma separated>"
             "Recommendation: keep jpeg-80"          none qualifies, jpeg-80 is PASS
             "Recommendation: none, jpeg-80 fails and no WebP setting qualifies"
@@ -114,7 +116,8 @@ C1 = (0.01 * 255) ** 2
 C2 = (0.03 * 255) ** 2
 
 
-SETTINGS = ["resize-only", "jpeg-80", "jpeg-90", "webp-80", "webp-90", "jpeg-80>webp-80"]
+SETTINGS = ["resize-only", "jpeg-80", "jpeg-90", "webp-80", "webp-90", "jpeg-80>webp-80", "jpeg-80>jpeg-80"]
+N = len(SETTINGS)
 FIELDS = [
     "setting",
     "source_width",
@@ -352,7 +355,7 @@ def _decode(data):
 class _StubDetector:
     """Records the bytes it is given and returns the counts it was built with."""
 
-    def __init__(self, counts=(5, 5, 5, 5, 5, 5)):
+    def __init__(self, counts=(5,) * N):
         self.seen = []
         self._counts = list(counts)
 
@@ -385,7 +388,7 @@ def test_run_photo_returns_one_row_per_setting_in_order():
 
 def test_run_photo_rows_have_the_documented_fields_in_order():
     _, rows, _ = _photo(400, 300)
-    assert [list(row) for row in rows] == [FIELDS] * 6
+    assert [list(row) for row in rows] == [FIELDS] * N
 
 
 def test_run_photo_reports_source_and_target_size():
@@ -405,7 +408,7 @@ def test_run_photo_encodes_the_area_resized_photo():
     original, _, seen = _photo(3000, 2000)
     assert seen[0].startswith(b"\x89PNG")
     assert np.array_equal(_decode(seen[0]), _resized(original))
-    assert [_decode(data).shape for data in seen] == [(1365, 2048, 3)] * 6
+    assert [_decode(data).shape for data in seen] == [(1365, 2048, 3)] * N
 
 
 @pytest.mark.parametrize(
@@ -427,6 +430,13 @@ def test_run_photo_second_pass_webp_is_made_from_the_decoded_jpeg():
     second_pass = seen[SETTINGS.index("jpeg-80>webp-80")]
     assert second_pass == _webp_bytes(_decode(_jpeg_bytes(original, 80)), 80)
     assert second_pass != _webp_bytes(original, 80)
+
+
+def test_run_photo_second_pass_jpeg_is_made_from_the_decoded_jpeg():
+    original, _, seen = _photo(400, 300)
+    second_pass = seen[SETTINGS.index("jpeg-80>jpeg-80")]
+    assert second_pass == _jpeg_bytes(_decode(_jpeg_bytes(original, 80)), 80)
+    assert second_pass.startswith(b"\xff\xd8")  # a JPEG, not WebP
 
 
 @pytest.mark.parametrize("setting", SETTINGS)
@@ -484,7 +494,7 @@ def test_run_photo_resize_only_reports_no_encoded_bytes():
 
 def test_run_photo_does_not_keep_the_original_when_every_encoding_is_smaller():
     _, rows, _ = _photo(400, 300)
-    assert [row["kept_original"] for row in rows[1:]] == [False] * 5
+    assert [row["kept_original"] for row in rows[1:]] == [False] * (N - 1)
 
 
 def test_run_photo_keeps_the_original_when_the_encoding_is_bigger():
@@ -502,16 +512,16 @@ def test_run_photo_keeps_the_original_when_the_encoding_is_the_same_size():
 
 
 def test_run_photo_counts_every_row_against_the_resized_photo():
-    stub = _StubDetector([10, 10, 11, 10, 9, 10])
+    stub = _StubDetector([10, 10, 11, 10, 9, 10, 12])
     rows = _run_photo(_png(_textured()), detect=stub)
-    assert [row["mock_count"] for row in rows] == [10, 10, 11, 10, 9, 10]
-    assert [row["mock_count_ref"] for row in rows] == [10] * 6
-    assert [row["count_changed"] for row in rows] == [False, False, True, False, True, False]
+    assert [row["mock_count"] for row in rows] == [10, 10, 11, 10, 9, 10, 12]
+    assert [row["mock_count_ref"] for row in rows] == [10] * N
+    assert [row["count_changed"] for row in rows] == [False, False, True, False, True, False, True]
 
 
 def test_run_photo_calls_the_detector_once_per_row():
     _, _, seen = _photo(400, 300)
-    assert len(seen) == 6
+    assert len(seen) == N
 
 
 def test_run_photo_without_a_detector_leaves_the_counts_empty():
@@ -589,9 +599,9 @@ def _line(out, start):
 
 
 def _fake_photo(**per_setting):
-    """Six run_photo rows that pass everything, with fields overridden per setting.
+    """Seven run_photo rows that pass everything, with fields overridden per setting.
 
-    Keyword names are setting names with - and > replaced by _ (jpeg_80, webp_80, jpeg_80_webp_80).
+    Keyword names are setting names with - and > replaced by _ (jpeg_80, webp_80, jpeg_80_webp_80, jpeg_80_jpeg_80).
     """
     rows = []
     for setting in SETTINGS:
@@ -647,11 +657,11 @@ def test_cli_writes_the_csv_and_the_markdown(tmp_path):
     assert sorted(p.name for p in out.iterdir()) == ["compression.csv", "compression.md"]
 
 
-def test_cli_csv_has_six_rows_per_photo_in_the_documented_columns(tmp_path):
+def test_cli_csv_has_one_row_per_setting_per_photo_in_the_documented_columns(tmp_path):
     folder = _fill(tmp_path / "in", {"a.png": _photo_bytes(), "b.png": _photo_bytes(99)})
     assert _run(folder, tmp_path / "out") == 0
     rows = _csv_rows(tmp_path / "out")
-    assert [list(row) for row in rows] == [CSV_COLUMNS] * 12
+    assert [list(row) for row in rows] == [CSV_COLUMNS] * (2 * N)
     assert [row["setting"] for row in rows] == SETTINGS * 2
     assert b"\r\r" not in (tmp_path / "out" / "compression.csv").read_bytes()
 
@@ -669,7 +679,7 @@ def test_cli_labels_photos_by_number_and_hash_in_hash_order(tmp_path):
     photos = [_photo_bytes(shade) for shade in (0, 60, 120)]
     folder = _fill(tmp_path / "in", {f"{i}.png": data for i, data in enumerate(photos)})
     assert _run(folder, tmp_path / "out") == 0
-    labels = [(row["photo"], row["sha256_8"]) for row in _csv_rows(tmp_path / "out")[::6]]
+    labels = [(row["photo"], row["sha256_8"]) for row in _csv_rows(tmp_path / "out")[::N]]
     hashes = sorted(hashlib.sha256(data).hexdigest()[:8] for data in photos)
     assert labels == list(zip(["photo_01", "photo_02", "photo_03"], hashes, strict=True))
 
@@ -707,7 +717,7 @@ def test_cli_ignores_subfolders(tmp_path, capsys):
     folder = _fill(tmp_path / "in", {"a.png": _photo_bytes()})
     _fill(folder / "nested", {"b.png": _photo_bytes(99)})
     assert _run(folder, tmp_path / "out") == 0
-    assert len(_csv_rows(tmp_path / "out")) == 6
+    assert len(_csv_rows(tmp_path / "out")) == N
     assert "nested" not in "".join(capsys.readouterr())
 
 
@@ -835,7 +845,7 @@ def test_cli_copies_of_a_photo_keep_their_rows_and_numbers(run_fake):
     out = run_fake(*_mix(5, 3), copies=2)
     assert "Photos with long side > 2048 px: 3 of 5" in _md(out).splitlines()
     assert "Photos: 10, skipped files: 0" in _md(out).splitlines()
-    assert [row["photo"] for row in _csv_rows(out)[::6]] == [f"photo_{i:02d}" for i in range(1, 11)]
+    assert [row["photo"] for row in _csv_rows(out)[::N]] == [f"photo_{i:02d}" for i in range(1, 11)]
 
 
 def test_readme_benchmark_example_does_not_claim_real_photos():
@@ -913,7 +923,7 @@ def test_cli_quality_is_judged_on_the_worst_encode_loss(run_fake, worst, quality
 
 def test_cli_quality_is_judged_per_setting(run_fake):
     table = _md_table(run_fake(_fake_photo(webp_90={"encode_ssim": 0.5})))
-    assert [table[setting]["Quality"] for setting in SETTINGS] == ["-", "PASS", "PASS", "PASS", "FAIL", "PASS"]
+    assert [table[setting]["Quality"] for setting in SETTINGS] == ["-", "PASS", "PASS", "PASS", "FAIL", "PASS", "PASS"]
 
 
 # recommendation
@@ -942,6 +952,7 @@ def test_cli_averages_the_bytes_over_the_photos(run_fake):
             webp_80={"encoded_bytes": 2000},
             webp_90={"encoded_bytes": 4000},
             jpeg_80_webp_80={"encoded_bytes": 4000},
+            jpeg_80_jpeg_80={"encoded_bytes": 4000},
         ),
     )
     assert _recommendation(out) == "Recommendation: plan a switch to webp-80"
@@ -962,6 +973,22 @@ def test_cli_lists_every_webp_setting_that_qualifies(run_fake):
 def test_cli_never_recommends_another_jpeg(run_fake):
     out = run_fake(_fake_photo(jpeg_90={"encoded_bytes": 100}))
     assert _recommendation(out) == "Recommendation: keep jpeg-80"
+
+
+def test_cli_never_recommends_the_server_jpeg_re_encode(run_fake):
+    out = run_fake(_fake_photo(jpeg_80_jpeg_80={"encoded_bytes": 100}))
+    assert _recommendation(out) == "Recommendation: keep jpeg-80"
+
+
+def test_cli_does_not_list_the_server_jpeg_re_encode_with_the_webp_settings(run_fake):
+    tiny = {"encoded_bytes": 100}
+    out = run_fake(_fake_photo(webp_80=tiny, webp_90=tiny, jpeg_80_webp_80=tiny, jpeg_80_jpeg_80=tiny))
+    assert _recommendation(out) == "Recommendation: plan a switch to webp-80, webp-90, jpeg-80>webp-80"
+
+
+def test_cli_server_jpeg_re_encode_does_not_rescue_a_failing_jpeg(run_fake):
+    out = run_fake(_fake_photo(jpeg_80={"encode_psnr": 30.0}, jpeg_80_jpeg_80={"encoded_bytes": 100}))
+    assert _recommendation(out) == "Recommendation: none, jpeg-80 fails and no WebP setting qualifies"
 
 
 def test_cli_does_not_recommend_a_jpeg_that_fails(run_fake):
@@ -999,7 +1026,7 @@ def test_cli_skips_and_lists_an_unusable_file(tmp_path, capsys, bad):
     folder = _fill(tmp_path / "in", {"a.png": _photo_bytes(), "broken.jpg": bad})
     assert _run(folder, tmp_path / "out") == 0
     rows = _csv_rows(tmp_path / "out")
-    assert [row["photo"] for row in rows] == ["photo_01"] * 6
+    assert [row["photo"] for row in rows] == ["photo_01"] * N
     terminal = "".join(capsys.readouterr())
     assert "broken.jpg" in terminal
     assert "a.png" not in terminal
@@ -1015,7 +1042,7 @@ def test_cli_skips_a_photo_that_makes_opencv_fail(tmp_path, monkeypatch, capsys)
     monkeypatch.setattr("scripts.compression_benchmark.run_photo", run_photo)
     folder = _fill(tmp_path / "in", {"good.jpg": b"good", "broken.jpg": b"bad"})
     assert _run(folder, tmp_path / "out") == 0
-    assert len(_csv_rows(tmp_path / "out")) == 6
+    assert len(_csv_rows(tmp_path / "out")) == N
     assert "broken.jpg" in "".join(capsys.readouterr())
 
 
@@ -1056,7 +1083,7 @@ def test_command_writes_both_files(tmp_path):
     folder = _fill(tmp_path / "in", {"a.png": _photo_bytes(), "ท่อ.jpg": b"not an image"})
     result = _command(folder, tmp_path / "out")
     assert result.returncode == 0, result.stderr.decode("cp1252", "replace")
-    assert len(_csv_rows(tmp_path / "out")) == 6
+    assert len(_csv_rows(tmp_path / "out")) == N
     assert list(_md_table(tmp_path / "out")) == SETTINGS
 
 
