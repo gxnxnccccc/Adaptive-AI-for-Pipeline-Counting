@@ -1,5 +1,6 @@
 import math
 import os
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
@@ -9,11 +10,19 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 
 from app.config import settings
+from app.detector import check_detector
 from app.repo import RepoUnavailable, storage_mode
 from app.routes.counts import router as counts_router
 from app.routes.stats import router as stats_router
 
-app = FastAPI(title="SPDS API")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    check_detector()  # DETECTOR=yolo without best.pt / ultralytics -> RuntimeError, API does not start
+    yield
+
+
+app = FastAPI(title="SPDS API", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
