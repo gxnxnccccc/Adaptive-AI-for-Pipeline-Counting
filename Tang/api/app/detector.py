@@ -7,6 +7,7 @@ settings.detector picks the implementation:
 Both return the same shape. ultralytics is imported only inside the YOLO loader.
 """
 
+import logging
 import threading
 import zlib
 from pathlib import Path
@@ -22,6 +23,8 @@ from app.config import settings
 - TODO(contract): circles vs boxes - Hough gives (cx,cy,r), YOLO gives boxes (mock: circle -> square box)
 - TODO(contract): crop_box - does the model give it, or compute from pipe boxes? (mock: union of pipe boxes)
 """
+
+log = logging.getLogger(__name__)
 
 MAX_SIDE = 1280  # Hough runs on a copy whose longest side is <= this (speed)
 DARK_MEAN = 50
@@ -205,8 +208,10 @@ def _detect_yolo(image_bytes: bytes) -> dict:
         )
 
     pipes = []
+    raw = 0  # boxes predict returned, before the zero-size drop: max_det caps THIS number
     for r in results:
         xyxy = _np(r.boxes.xyxy).reshape(-1, 4)
+        raw += len(xyxy)
         confs = _np(r.boxes.conf).reshape(-1)
         classes = _np(r.boxes.cls).reshape(-1)
         for (fx0, fy0, fx1, fy1), conf, cls in zip(xyxy, confs, classes):
@@ -221,6 +226,15 @@ def _detect_yolo(image_bytes: bytes) -> dict:
                     "label": str(r.names[int(cls)]),
                 }
             )
+
+    if raw >= settings.detector_max_det:
+        # Log only (no path, no photo name); the response shape stays the same.
+        log.warning(
+            "YOLO returned %d boxes = DETECTOR_MAX_DET %d: the count may be capped (undercount); "
+            "raise DETECTOR_MAX_DET",
+            raw,
+            settings.detector_max_det,
+        )
 
     pipes.sort(key=lambda p: (p["box"][1] + p["box"][3] / 2, p["box"][0] + p["box"][2] / 2))
     return {"count": len(pipes), "crop_box": _union_box(pipes), "pipes": pipes, "quality": quality}

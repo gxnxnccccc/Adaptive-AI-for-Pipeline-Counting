@@ -1,9 +1,8 @@
-import time
-
 import cv2
 import numpy as np
 import pytest
 
+from app import detector
 from app.detector import detect
 
 
@@ -75,7 +74,7 @@ def test_dark_quality_flag():
     assert detect(_png(img2))["quality"]["brightness"] == "ok"
 
 
-def test_large_image_fast_and_original_coordinates():
+def test_large_image_downscaled_and_original_coordinates(monkeypatch):
     """~4000x3000 photo, 10x10 dense stack of r=140 pipes (like the small stacks, scaled up)."""
     rows = cols = 10
     r, h, w = 140, 3000, 4000
@@ -83,14 +82,18 @@ def test_large_image_fast_and_original_coordinates():
     for i in range(rows):
         for j in range(cols):
             cv2.circle(img, (600 + r + j * 2 * r, 100 + r + i * 2 * r), r - 4, (200, 200, 200), -1)
-    data = _png(img)
-    t0 = time.perf_counter()
-    res = detect(data)
-    # Guards the MAX_SIDE downscale, not a product latency target (none agreed, see
-    # api-contract.md "speed"). Measured 2026-12-04, 16 threads: 0.84-1.57 s idle,
-    # up to 1.88 s with every core busy; ~8 s with the downscale removed. 4 s sits
-    # between the two, so CPU contention from parallel jobs no longer flakes it.
-    assert time.perf_counter() - t0 < 4.0
+    # Guards the MAX_SIDE downscale (the speed fix) by checking the image Hough actually gets, not wall-clock:
+    # the old `< 4.0 s` bound flaked on battery / under load (problem log, YOLO Task 5). Same circles as before.
+    seen = []
+    real_hough = detector.cv2.HoughCircles
+
+    def spy(image, *args, **kwargs):
+        seen.append(image.shape)
+        return real_hough(image, *args, **kwargs)
+
+    monkeypatch.setattr(detector.cv2, "HoughCircles", spy)
+    res = detect(_png(img))
+    assert seen == [(round(h * detector.MAX_SIDE / w), detector.MAX_SIDE)]  # 960 x 1280, ran once
     assert abs(res["count"] - rows * cols) <= 10
     for p in res["pipes"]:
         x, y, bw, bh = p["box"]

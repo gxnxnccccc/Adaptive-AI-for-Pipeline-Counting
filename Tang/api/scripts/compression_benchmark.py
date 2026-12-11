@@ -13,6 +13,7 @@ from statistics import fmean
 import cv2
 import numpy as np
 
+from app.config import settings
 from app.detector import detect
 
 C1 = (0.01 * 255) ** 2
@@ -31,6 +32,17 @@ MIN_PHOTOS = 5
 MIN_BIG_PHOTOS = 3
 
 MOCK_WARNING = "mock detector: count_changed is not evidence about the real model"
+
+
+def count_note() -> str:
+    """What the count columns mean for the detector this run uses (DETECTOR, read at call time)."""
+    if settings.detector == "yolo":
+        return (
+            f"yolo detector (conf {settings.detector_conf}, imgsz {settings.detector_imgsz}): "
+            "count_changed is measured with the team model"
+        )
+    return MOCK_WARNING
+
 LIMITS = """\
 - JPEG: cv2 matched Chrome pixel for pixel on one small generated image. Not checked: photos, other
   Chrome versions, Safari, Firefox, Android. File sizes differ by a few percent.
@@ -211,7 +223,7 @@ def _markdown(rows: list[dict], note: str, photos: int, skipped: int) -> str:
         f"Date: {datetime.date.today().isoformat()}, OpenCV {cv2.__version__}, numpy {np.__version__}",
         f"Photos: {photos}, skipped files: {skipped}",
         f"Photos with long side > 2048 px: {big} of {distinct}",
-        f"Counts come from the {MOCK_WARNING}.",
+        f"Counts come from the {rows[0]['count_note']}.",
         "Encode loss: the encoded photo against the resized photo. It shows what the JPEG/WebP setting costs.",
         (
             "Total loss: the encoded photo scaled back up against the original. It shows what resize and encode "
@@ -237,7 +249,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--dir", type=Path, required=True, help="folder of original photos")
     parser.add_argument("--note", required=True, help="what the photos are, written into both files")
     parser.add_argument("--out", type=Path, required=True, help="folder for compression.csv and compression.md")
-    parser.add_argument("--no-count", action="store_true", help="skip the mock detector")
+    parser.add_argument("--no-count", action="store_true", help="skip the detector (DETECTOR=mock or yolo)")
     args = parser.parse_args(argv)
 
     # Names and paths go to stderr only: it escapes what the terminal cannot show (Thai on cp1252).
@@ -248,6 +260,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     files = [(path.name, path.read_bytes()) for path in args.dir.iterdir() if path.is_file()]
     rows: list[dict] = []
     photos = skipped = 0
+    note = count_note()
     for digest, name, data in sorted((hashlib.sha256(data).hexdigest(), name, data) for name, data in files):
         try:
             photo_rows = run_photo(data, detect=None if args.no_count else detect)
@@ -257,7 +270,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             continue
         photos += 1
         label = {"note": args.note, "photo": f"photo_{photos:02d}", "sha256_8": digest[:8]}
-        rows += [{**label, **row, "count_note": MOCK_WARNING} for row in photo_rows]
+        rows += [{**label, **row, "count_note": note} for row in photo_rows]
     if not rows:
         print(f"no usable photos in {args.dir}", file=sys.stderr)
         return 1
