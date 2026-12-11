@@ -1,13 +1,13 @@
 # Live smoke test for the team API: upload -> stored photo urls -> confirm (with corrections) -> history -> stats.
-# Run from Tang\api:  powershell -ExecutionPolicy Bypass -File scripts\smoke.ps1 [-Dir <photo folder>] [-Count 3]
-# Sends the first -Count .jpg/.jpeg/.png/.webp files of -Dir (default Tang\samples) untouched (no client compression),
+# Run from api\:  powershell -ExecutionPolicy Bypass -File scripts\smoke.ps1 [-Dir <photo folder>] [-Count 3]
+# Sends the first -Count .jpg/.jpeg/.png/.webp files of -Dir (default samples\) untouched (no client compression),
 # plus one generated non-image file. Prints counts, sizes and the batch_id only, never file names or paths.
 # The server must already be running (python -m uvicorn app.main:app --port 8000).
 # Reads no secrets and prints no headers: it only talks to the API over HTTP.
 # With storage = supabase it WRITES REAL ROWS (one batch). Cleanup: see scripts\smoke_check.sql.
 param(
     [string]$Base  = "http://127.0.0.1:8000",
-    [string]$Dir   = (Join-Path $PSScriptRoot "..\..\samples"),   # Tang\samples
+    [string]$Dir   = (Join-Path $PSScriptRoot "..\..\samples"),   # samples\ at the repo root
     [int]$Count    = 3
 )
 

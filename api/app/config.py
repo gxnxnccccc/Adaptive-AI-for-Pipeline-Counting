@@ -4,7 +4,7 @@ from typing import Literal
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-API_DIR = Path(__file__).resolve().parents[1]  # Tang/api
+API_DIR = Path(__file__).resolve().parents[1]  # api/
 
 
 class Settings(BaseSettings):

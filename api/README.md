@@ -16,7 +16,7 @@ Config in `api/.env` (gitignored, copy `.env.example`). Without Supabase keys th
 Checks the real API end to end: health, upload (3 photos + 1 non-image file, which must come back with a per-image `error` while the request is still 200), confirm, second confirm = 409, history search, stats. Prints PASS/FAIL per step, exits 1 on any FAIL.
 
 ```powershell
-cd Tang\api
+cd api
 .venv\Scripts\python.exe -m uvicorn app.main:app --port 8000        # terminal 1
 powershell -ExecutionPolicy Bypass -File scripts\smoke.ps1            # terminal 2
 # options: -Base http://127.0.0.1:8000  -Dir ..\samples  -Count 3

@@ -1,6 +1,6 @@
 """Tests for the pure helpers of demo/spds_live.py (phone mode, plan docs/plans/phone-run.md task 3).
 
-Run from Tang/:  api/.venv/Scripts/python.exe -m pytest demo/tests -q
+Run from the repo root:  api/.venv/Scripts/python.exe -m pytest demo/tests -q
 Standard library + pytest only; nothing here starts the API, Vite or touches git.
 """
 

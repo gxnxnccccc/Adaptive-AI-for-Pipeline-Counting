@@ -33,12 +33,11 @@ import webbrowser
 from pathlib import Path
 
 WIN = os.name == "nt"
-ROOT = Path(__file__).resolve().parents[2]
-TANG = ROOT / "Tang"
-WEB = TANG / "web"
-API = TANG / "api"
-STAMPS = TANG / "demo" / ".live-stamps.json"  # gitignored: last installed lock hashes
-MODEL = TANG / "models" / "best.pt"  # gitignored YOLO weights; present -> DETECTOR=yolo
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "web"
+API = ROOT / "api"
+STAMPS = ROOT / "demo" / ".live-stamps.json"  # gitignored: last installed lock hashes
+MODEL = ROOT / "models" / "best.pt"  # gitignored YOLO weights; present -> DETECTOR=yolo
 MODEL_REQ = API / "requirements-model.txt"  # ultralytics-opencv-headless (+ torch): only installed when MODEL exists
 STARTUP_FAILED = "Application startup failed"  # uvicorn's line when the lifespan (check_detector) raises
 YOLO_WAIT = 180  # s: torch import at API startup is slow; mock keeps wait_for's 90 s

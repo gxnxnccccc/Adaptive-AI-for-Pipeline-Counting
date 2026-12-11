@@ -24,7 +24,7 @@ export default defineConfig(({ mode }) => ({
   define: {
     __BUILD__: JSON.stringify(BUILD),
     // `vite build --mode demo` (npm run build:demo) and phone mode: force same-origin API calls, overriding
-    // VITE_API_URL from .env. Done here, not via .env.demo, because Tang/.gitignore ignores .env.* (and a
+    // VITE_API_URL from .env. Done here, not via .env.demo, because .gitignore ignores .env.* (and a
     // shell prefix like `VITE_API_URL= vite build` does not work under cmd on Windows).
     ...(mode === 'demo' || apiProxy ? { 'import.meta.env.VITE_API_URL': JSON.stringify('') } : {}),
   },
