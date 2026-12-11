@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 API_DIR = Path(__file__).resolve().parents[1]  # Tang/api
@@ -29,8 +29,19 @@ class Settings(BaseSettings):
     # DETECTOR_CONF: YOLO confidence cut-off 0-1. 0.25 = Ultralytics default, provisional, Tang 2026-12-10
     # (0.95 gave count 0 on real photos); final value from YOLO Task 4.
     detector_conf: float = Field(0.25, ge=0, le=1)
-    detector_imgsz: int = 640  # DETECTOR_IMGSZ: YOLO inference size (model trained at 640)
+    # DETECTOR_IMGSZ: YOLO inference size, multiple of 32. 1280 (Tang 2026-12-11, model trained at 640): on the
+    # 5 samples 640 found ~200 fewer boxes on the biggest load (538 vs 746) with lower conf; at 1280 v8 and v6
+    # agree within ~1% and conf 0.25 vs 0.5 barely moves the count. Cost: ~0.33-0.50 s/photo warm on CPU
+    # end-to-end (1108x1477 / 3060x4080 photos) vs ~0.09 s predict-only at 640.
+    detector_imgsz: int = Field(1280, ge=320, le=2048)
     detector_max_det: int = 1000  # DETECTOR_MAX_DET: max boxes per image (Ultralytics default 300 caps big stacks)
+
+    @field_validator("detector_imgsz")
+    @classmethod
+    def _imgsz_stride(cls, v: int) -> int:
+        if v % 32:
+            raise ValueError("must be a multiple of 32 (YOLO stride)")
+        return v
 
 
 settings = Settings()
