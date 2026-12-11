@@ -21,6 +21,8 @@ Open http://localhost:8080 and log in with any ID and the password `spds`.
 
 Data is kept in memory and is lost when the containers restart. To use Supabase instead, put the keys in `api/.env` and uncomment the `env_file` lines in `docker-compose.yml`.
 
+One container instead of two: `docker build -t spds . && docker run -p 127.0.0.1:8000:8000 spds`, then http://localhost:8000.
+
 ## Run without Docker
 - **Bundle (Python 3.12+ only):** double-click `demo/start.bat` (Mac/Linux: `demo/start.sh`), then open http://localhost:8000.
 - **Windows with git and Node 20+:** run `demo/make-shortcut.bat` once, then open **SPDS** from the Desktop.
