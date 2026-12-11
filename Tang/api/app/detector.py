@@ -16,10 +16,12 @@ import numpy as np
 
 from app.config import settings
 
-# TODO(contract): box format - pixels or normalized 0-1? [x,y,w,h] or [x1,y1,x2,y2]? (mock: pixels, [x,y,w,h])
-# TODO(contract): confidence - 0-1? which threshold counts as a pipe? (mock: 0-1, all returned)
-# TODO(contract): circles vs boxes - Hough gives (cx,cy,r), YOLO gives boxes (mock: circle -> square box)
-# TODO(contract): crop_box - does the model give it, or compute from pipe boxes? (mock: union of pipe boxes)
+"""
+- TODO(contract): box format - pixels or normalized 0-1? [x,y,w,h] or [x1,y1,x2,y2]? (mock: pixels, [x,y,w,h])
+- TODO(contract): confidence - 0-1? which threshold counts as a pipe? (mock: 0-1, all returned)
+- TODO(contract): circles vs boxes - Hough gives (cx,cy,r), YOLO gives boxes (mock: circle -> square box)
+- TODO(contract): crop_box - does the model give it, or compute from pipe boxes? (mock: union of pipe boxes)
+"""
 
 MAX_SIDE = 1280  # Hough runs on a copy whose longest side is <= this (speed)
 DARK_MEAN = 50
