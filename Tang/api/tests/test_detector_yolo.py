@@ -306,3 +306,48 @@ def test_upload_yolo_bad_image_is_a_per_image_error(yolo, client, repo):
     assert bad["error"] and bad["pipes"] == []
     assert ok["error"] is None and ok["count"] == 1
     assert len(model.calls) == 1
+
+
+# --- max_det cap warning (Task 5): the response schema is unchanged, only a log line -----------
+
+
+def _row_of_boxes(n):
+    return [[i * 2, 0, i * 2 + 2, 2] for i in range(n)]
+
+
+def test_warns_when_the_model_hits_max_det(yolo, monkeypatch, caplog):
+    monkeypatch.setattr(settings, "detector_max_det", 3)
+    yolo(FakeModel(_row_of_boxes(3)))
+    with caplog.at_level("WARNING", logger="app.detector"):
+        res = detector.detect(_png())
+    assert res["count"] == 3
+    assert set(res) == {"count", "crop_box", "pipes", "quality"}  # schema unchanged
+    (rec,) = [r for r in caplog.records if r.name == "app.detector"]
+    assert rec.levelname == "WARNING"
+    msg = rec.getMessage()
+    assert "DETECTOR_MAX_DET" in msg and "3" in msg and "capped" in msg
+    assert str(settings.model_path) not in msg and ".png" not in msg  # no path, no photo name
+
+
+def test_warns_on_raw_boxes_even_if_some_are_dropped(yolo, monkeypatch, caplog):
+    """The cap applies to what predict returned: 3 raw boxes = cap, 1 dropped as zero-size -> still capped."""
+    monkeypatch.setattr(settings, "detector_max_det", 3)
+    yolo(FakeModel([[0, 0, 2, 2], [4, 0, 6, 2], [50, 50, 50, 60]]))
+    with caplog.at_level("WARNING", logger="app.detector"):
+        assert detector.detect(_png())["count"] == 2
+    assert [r.levelname for r in caplog.records if r.name == "app.detector"] == ["WARNING"]
+
+
+def test_no_warning_below_max_det(yolo, monkeypatch, caplog):
+    monkeypatch.setattr(settings, "detector_max_det", 3)
+    yolo(FakeModel(_row_of_boxes(2)))
+    with caplog.at_level("WARNING", logger="app.detector"):
+        assert detector.detect(_png())["count"] == 2
+    assert [r for r in caplog.records if r.name == "app.detector"] == []
+
+
+def test_mock_never_warns_about_max_det(monkeypatch, caplog):
+    monkeypatch.setattr(settings, "detector_max_det", 1)
+    with caplog.at_level("WARNING", logger="app.detector"):
+        assert detector.detect(png_stack())["count"] > 1  # mock: no max_det at all
+    assert [r for r in caplog.records if r.name == "app.detector"] == []
