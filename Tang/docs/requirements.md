@@ -44,3 +44,6 @@ UI: 4-page dark UI (Login, Processing, Result, Dashboard) complete and verified 
   - Launcher: the phone URL is only printed in the launcher window and the operator did not know where to find it: show it more clearly (e.g. a README step or a bigger line)
 - Compression idea (C6 benchmark 2026-12-11; idea only, out of M5 scope, no plan yet):
   - Web: encode the upload as WebP 80 in the browser canvas instead of JPEG 0.8 (benchmark webp-80 row: worst 0.9534 / 38.36 dB PASS, 0.610x bytes of jpeg-80). Limits: measured with cv2 WebP, which only approximates Chrome; some browsers cannot encode WebP from canvas (not checked). The server stays `jpeg` 80 (`jpeg-80>webp-80` FAILS, 0.9455)
+- YOLO follow-ups (plan `yolo-detector` Task 5, 2026-12-11; ideas only, no plan yet):
+  - Show the `max_det` cap warning in the app (today only a server WARNING log when raw YOLO boxes >= `DETECTOR_MAX_DET`); needs an API contract change (new response field)
+  - Launcher: reject an invalid `DETECTOR` value (e.g. "foo") at once instead of after the ~90 s wait
