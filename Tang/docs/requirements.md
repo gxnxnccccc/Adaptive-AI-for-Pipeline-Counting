@@ -13,7 +13,7 @@ Sources: Pipe_Detector_App_Documentation_Capstone.pdf, "Update งานเพ�
 - [ ] P2 Panorama capture: **OPEN**, meaning unclear. Ask the professor before building
 - [x] P3 Multiple photos per capture/upload (PASS 2026-11-09)
 - [x] P4 After capture, show the cropped pipe-only area (so car exhaust pipes etc. are not counted) (PASS 2026-11-09)
-- [ ] P5 Compress stored images, visible quality must match the original (prove with SSIM/PSNR) (v1 done 2026-11-09: compression + sizes shown; server compression (C5, `STORE_FORMAT=jpeg` 80) stores files smaller than the originals (2026-12-10, live smoke, ratio ~0.44, `plans/m5-close.md` Task 5); phone run 2026-12-10 (DO66862658357): phone uploads through the web app stored smaller too (ratio 0.551 / 0.513); SSIM/PSNR proof on camera originals (C6) still missing -> not ticked)
+- [x] P5 Compress stored images, visible quality must match the original (prove with SSIM/PSNR) (v1 done 2026-11-09: compression + sizes shown; server compression (C5, `STORE_FORMAT=jpeg` 80) stores files smaller than the originals (2026-12-10, live smoke, ratio ~0.44, `plans/m5-close.md` Task 5); phone run 2026-12-10 (DO66862658357): phone uploads through the web app stored smaller too (ratio 0.551 / 0.513); SSIM/PSNR (C6, 2026-12-11, `docs/benchmarks/compression.md`, reviewer PASS): worst encode loss jpeg-80 0.9612 / 38.17 dB and server re-encode jpeg-80>jpeg-80 0.9611 / 38.10 dB, both PASS the locked limits (SSIM >= 0.95, PSNR >= 35)) (limit: re-saved phone photos, not camera originals; Tang 2026-12-11)
 - [ ] P6 Study case: try one new method that could become the project's innovation
 - [ ] P7 Log every problem for the report -> `docs/problem-log.md`
 
@@ -30,7 +30,7 @@ All 7 demo items working with the mock detector (2026-11-09); 2026-12-01: main's
 UI: 4-page dark UI (Login, Processing, Result, Dashboard) complete and verified against mocked API on 2026-11-09; remaining: ~~apply Supabase migrations~~ (done 2026-12-01), keys, manual end-to-end on real DB, demo-room checks (projector contrast, offline fonts).
 
 ## Backlog (after 30 Nov)
-- Real model integration, push to company DB, auth, panorama, SSIM/PSNR benchmark report, usability test
+- Real model integration, push to company DB, auth, panorama, ~~SSIM/PSNR benchmark report~~ (done 2026-12-11, C6, see P5), usability test
 - Image storage, known limits (plan `image-storage`, 2026-12-02):
   - No auth on `GET /api/counts/{batch_id}/images`: anyone who can reach the API can get the photo URLs
   - Non-web clients can send full-size originals, possibly with EXIF (with the default `STORE_FORMAT=jpeg` the server re-encode drops EXIF; it is kept only when the keep rule stores the received bytes or with `STORE_FORMAT=original`): tell Guy to compress in the RN app
@@ -42,3 +42,5 @@ UI: 4-page dark UI (Login, Processing, Result, Dashboard) complete and verified 
 - C7 phone run follow-ups (plan `m5-close` Task 6, 2026-12-10; not demo scope, not in M5 freeze):
   - Web: the per-photo "Remove" button is easy to mistake for "remove this box": label it "Remove photo" and/or ask for confirmation, and make the tap hint ("Tap a box to remove it, tap empty space to add a pipe") more prominent
   - Launcher: the phone URL is only printed in the launcher window and the operator did not know where to find it: show it more clearly (e.g. a README step or a bigger line)
+- Compression idea (C6 benchmark 2026-12-11; idea only, out of M5 scope, no plan yet):
+  - Web: encode the upload as WebP 80 in the browser canvas instead of JPEG 0.8 (benchmark webp-80 row: worst 0.9534 / 38.36 dB PASS, 0.610x bytes of jpeg-80). Limits: measured with cv2 WebP, which only approximates Chrome; some browsers cannot encode WebP from canvas (not checked). The server stays `jpeg` 80 (`jpeg-80>webp-80` FAILS, 0.9455)
