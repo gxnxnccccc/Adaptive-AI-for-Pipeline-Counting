@@ -120,7 +120,7 @@ Dashboard charts. `days` 1-31 (default 7), else 422. Same 503 as other endpoints
 | Field | Status | Question for ML team |
 |---|---|---|
 | box format | OPEN | pixels or normalized 0-1? [x,y,w,h] or [x1,y1,x2,y2]? |
-| confidence | OPEN | 0-1? which threshold counts as a pipe? |
+| confidence | CONFIRMED 2026-12-11 | 0-1 (YOLO conf, rounded to 2 dp). With `DETECTOR=yolo` the cut-off is `DETECTOR_CONF` = 0.25 (passed as `conf` to predict; Tang "Keep 0.25" after the Task 4 sweep, `docs/benchmarks/yolo-conf.md`); set by us, not by the ML team. The mock detector does not use it |
 | crop_box | OPEN | does the model give it, or do we compute it from pipe boxes? |
 | circles vs boxes | OPEN | OpenCV HoughCircles gives (cx, cy, r), YOLO gives boxes. Which one? |
 | speed | OPEN | seconds per image on the server? |
