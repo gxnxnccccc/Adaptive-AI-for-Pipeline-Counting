@@ -4,8 +4,10 @@ Open it with the "SPDS" Desktop shortcut (made once by make-shortcut.bat), which
 Steps every start:
   1. git pull --ff-only (current branch). Local edits or a diverged branch: warn, keep current code.
   2. npm install when web/package-lock.json changed; pip install when api/requirements.txt changed.
+     A recreated api/.venv gets its packages again (the api/model stamps belong to one venv).
      models/best.pt present: also pip install api/requirements-model.txt (when changed) and run the API with
-     DETECTOR=yolo; pip fails -> loud warning + mock. No file -> mock. DETECTOR set by you -> left alone.
+     DETECTOR=yolo; pip fails -> loud warning + mock. No file -> mock. DETECTOR set by you (any case, blank =
+     not set) -> kept; yolo + pip fails -> loud warning, the API then most likely stops with a startup error.
   3. API (DEMO_MEMORY, uvicorn --reload) + Vite dev server, each on the first free port.
      yolo: the API output is echoed through this launcher, which stops waiting at a startup error.
   4. Wait until the page answers, then open it. Close the window (or Ctrl+C) to stop both.
@@ -37,6 +39,7 @@ ROOT = Path(__file__).resolve().parents[2]
 TANG = ROOT / "Tang"
 WEB = TANG / "web"
 API = TANG / "api"
+VENV = API / ".venv"
 STAMPS = TANG / "demo" / ".live-stamps.json"  # gitignored: last installed lock hashes
 MODEL = TANG / "models" / "best.pt"  # gitignored YOLO weights; present -> DETECTOR=yolo
 MODEL_REQ = API / "requirements-model.txt"  # ultralytics-opencv-headless (+ torch): only installed when MODEL exists
@@ -99,7 +102,8 @@ def install_deps() -> str:
         if not base:
             sys.exit("[SPDS] Python not found. Install Python 3.12+ (tick 'Add to PATH'), then try again.")
         say("First run: creating the API environment...")
-        run([base, "-m", "venv", str(API / ".venv")], API)
+        run([base, "-m", "venv", str(VENV)], API)
+    stamps = venv_stamps(stamps, venv_id())  # after the venv exists: its id is the one to remember
     req = file_hash(API / "requirements.txt")
     if stamps.get("api") != req:
         say("API packages changed: pip install...")
@@ -111,7 +115,30 @@ def install_deps() -> str:
 
 
 def venv_python() -> Path:
-    return API / ".venv" / ("Scripts/python.exe" if WIN else "bin/python")
+    return VENV / ("Scripts/python.exe" if WIN else "bin/python")
+
+
+def venv_id() -> str:
+    """Identity of api/.venv: mtime of its pyvenv.cfg (written when the venv is made). "" = no venv."""
+    try:
+        return str((VENV / "pyvenv.cfg").stat().st_mtime_ns)
+    except OSError:
+        return ""
+
+
+def venv_stamps(stamps: dict, vid: str) -> dict:
+    """The "api" / "model" stamps are only true for the venv they were installed into. Another venv (deleted and
+    made again, or a stamp file from before this check) -> drop them, so pip installs into the new one."""
+    if stamps.get("venv") == vid:
+        return stamps
+    out = {k: v for k, v in stamps.items() if k not in ("api", "model")}
+    out["venv"] = vid
+    return out
+
+
+def user_detector(env: dict[str, str]) -> str:
+    """DETECTOR as the user set it, normalised once: strip + lower; "" = not set (also when blank)."""
+    return env.get("DETECTOR", "").strip().lower()
 
 
 def install_model_deps() -> bool:
@@ -139,12 +166,14 @@ def install_model_deps() -> bool:
 
 def detector_env(base_env: dict[str, str], has_model: bool, deps_ok: bool, model: Path) -> tuple[dict, str]:
     """-> (env to add to the API env, the one detector line to print). Pure: no files, no pip.
+    The API env's own DETECTOR is replaced by this one (absent = the API's default, mock); a user value is passed
+    on normalised ("YOLO" -> "yolo": the API only accepts lower case; blank = not set).
     MODEL_PATH is absolute: a relative value would resolve against the API's working directory.
     yolo also gets YOLO_OFFLINE=1 (no Ultralytics usage events / online checks) unless you set YOLO_OFFLINE."""
     offline = {} if "YOLO_OFFLINE" in base_env else {"YOLO_OFFLINE": "1"}
-    user = base_env.get("DETECTOR")
+    user = user_detector(base_env)
     if user:
-        env = offline if user == "yolo" else {}
+        env = {"DETECTOR": user, **(offline if user == "yolo" else {})}
         return env, f"detector={user} (DETECTOR set in your environment, not changed by the launcher)"
     if not has_model:
         return {}, "detector=mock (no models/best.pt)"
@@ -157,14 +186,18 @@ def detector_env(base_env: dict[str, str], has_model: bool, deps_ok: bool, model
 def setup_detector(base_env: dict[str, str]) -> tuple[dict, str]:
     """Model file present (and DETECTOR not set to something else): install its packages, then pick the detector."""
     has_model = MODEL.is_file()
+    user = user_detector(base_env)
     deps_ok = True
-    if has_model and base_env.get("DETECTOR", "yolo") == "yolo":
+    if has_model and user in ("", "yolo"):
         deps_ok = install_model_deps()
         if not deps_ok:
             bar = "!" * 72
+            what = ("You set DETECTOR=yolo yourself, so the API stays yolo: it will most likely fail to start "
+                    "(ultralytics missing). Unset DETECTOR to run with the mock detector." if user else
+                    "The app starts with the MOCK detector: counts are NOT from the real model.")
             for line in (bar,
                          "WARNING: installing the model packages (api/requirements-model.txt) FAILED.",
-                         "The app starts with the MOCK detector: counts are NOT from the real model.",
+                         what,
                          "Read the pip error above (internet? disk space?), then reopen SPDS: it tries again.",
                          bar):
                 say(line)
@@ -342,6 +375,7 @@ def main() -> None:
     web_url = f"http://localhost:{web_port}"
 
     api_env, web_env = build_envs(phone, api_port, web_url, dict(os.environ))
+    api_env.pop("DETECTOR", None)  # det_env holds the normalised value (or none: blank must not reach the API)
     api_env.update(det_env)
     yolo = api_env.get("DETECTOR") == "yolo"
     say(det_line)
@@ -349,6 +383,7 @@ def main() -> None:
     web_cmd = [npm, "run", "dev", "--", "--port", str(web_port), "--strictPort"] + (["--host"] if phone else [])
     if yolo:  # echo the API output through here so a startup error is seen at once (wait_api)
         api_env["PYTHONUNBUFFERED"] = "1"
+        api_env["PYTHONIOENCODING"] = "utf-8"  # matches the utf-8 pipe below (Windows would write cp1252 / cp874)
         api = subprocess.Popen(api_cmd, cwd=API, env=api_env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                text=True, encoding="utf-8", errors="replace")
         api_lines = tee_output(api)
@@ -357,20 +392,19 @@ def main() -> None:
     procs = [api, subprocess.Popen(web_cmd, cwd=WEB, env=web_env)]
     try:
         say("Starting API and web...")
-        api_ok = True
+        api_err = None
         if yolo:
             say("loading model, first start can take a minute...")
-            err = wait_api(f"http://127.0.0.1:{api_port}/health", YOLO_WAIT, api, api_lines)
-            if err:
-                api_ok = False
-                say(f"The API did not start: {err}")
-        if api_ok and (yolo or wait_for(f"http://127.0.0.1:{api_port}/health")) and wait_for(web_url):
+            api_err = wait_api(f"http://127.0.0.1:{api_port}/health", YOLO_WAIT, api, api_lines)
+            if api_err:
+                say(f"The API did not start: {api_err}")
+        if api_err is None and (yolo or wait_for(f"http://127.0.0.1:{api_port}/health")) and wait_for(web_url):
             say(f"OPEN: {web_url}   (login: any ID + password spds)")
             say("Live mode: edit code and the page updates by itself. Close this window to stop.")
             if phone:
                 phone_info(web_port, api_port)
             webbrowser.open(web_url)
-        else:
+        elif api_err is None:  # a specific API error was already printed: no generic line after it
             say("The app did not start in time. Read the errors above.")
         while all(p.poll() is None for p in procs):
             time.sleep(1)
