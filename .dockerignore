@@ -1,0 +1,11 @@
+# Allowlist for the root Dockerfile: nothing enters the build context unless named here
+# (keeps the dataset, .env files and model weights out).
+*
+!api/requirements.txt
+!api/app
+!web
+web/node_modules
+web/dist
+web/.env
+web/.env.*
+**/__pycache__
