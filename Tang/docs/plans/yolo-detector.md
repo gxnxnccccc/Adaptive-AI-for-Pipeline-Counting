@@ -1,10 +1,10 @@
 # Plan: yolo-detector
 
-Status: IN PROGRESS 2026-12-10 (tasks 1-3 done; task 2 merged PR #20; task 3 not committed)
+Status: IN PROGRESS 2026-12-11 (tasks 1-3 done; task 2 merged PR #20; task 3 not committed; 2026-12-11 model comparison -> keep v8, `DETECTOR_IMGSZ` 1280 on `tang/yolo-imgsz`)
 
 Goal: replace the mock detector (OpenCV HoughCircles) with the team's YOLO model **inside the adapter only**, mock still selectable. | Requirement: backlog "Real model integration" (`docs/requirements.md`)
 
-Branch: task 1 on `tang/yolo-detector` (PR #17, merged); task 2 on `tang/yolo-adapter` (from `main`, PR #20, merged); task 3 on `tang/yolo-launcher`. Deadline: **all done by Wed 2026-12-30** (Thu 12-31 = holiday; plan `m5-close` runs first, Tang 2026-12-09) (tester + reviewer PASS + scribe + Tang's live check). Weekdays 08:30-11:30 only.
+Branch: task 1 on `tang/yolo-detector` (PR #17, merged); task 2 on `tang/yolo-adapter` (from `main`, PR #20, merged); task 3 on `tang/yolo-launcher`; imgsz 1280 on `tang/yolo-imgsz` (2026-12-11). Deadline: **all done by Wed 2026-12-30** (Thu 12-31 = holiday; plan `m5-close` runs first, Tang 2026-12-09) (tester + reviewer PASS + scribe + Tang's live check). Weekdays 08:30-11:30 only.
 Not in scope (backlog): real model in Docker, GPU, web UI for class labels, changing the web `LOW_CONFIDENCE` highlight, retraining, company DB.
 
 ## Facts (orchestrator 2026-12-09, code re-checked by planner 2026-12-09)
@@ -29,9 +29,9 @@ Not in scope (backlog): real model in Docker, GPU, web UI for class labels, chan
 ## Design
 | Topic | Choice | Why |
 |---|---|---|
-| Selection | `DETECTOR=mock\|yolo` (default `mock`), `MODEL_PATH` (default `../models/best.pt`, relative to `api/`), `DETECTOR_CONF` (default **0.25 provisional**, Tang 2026-12-10, validated 0-1 `Field(ge=0, le=1)`; was 0.95, see D5), `DETECTOR_IMGSZ` 640, `DETECTOR_MAX_DET` 1000. Set by the launcher env, never in `api/.env` | tests + Docker stay mock with zero setup |
+| Selection | `DETECTOR=mock\|yolo` (default `mock`), `MODEL_PATH` (default `../models/best.pt`, relative to `api/`), `DETECTOR_CONF` (default **0.25 provisional**, Tang 2026-12-10, validated 0-1 `Field(ge=0, le=1)`; was 0.95, see D5), `DETECTOR_IMGSZ` **1280** (Tang 2026-12-11, was 640; validated `Field(ge=320, le=2048)` + multiple of 32; see "Model comparison 2026-12-11"), `DETECTOR_MAX_DET` 1000. Set by the launcher env, never in `api/.env` | tests + Docker stay mock with zero setup |
 | Where | `detect()` dispatches to `_detect_mock()` (today's body, unchanged) or `_detect_yolo()`. Shared: `_decode`, `_brightness`, crop_box union | one adapter, same return shape |
-| Input size | feed the full decoded BGR array; Ultralytics letterboxes to 640 and returns xyxy in the **input image's** pixels = original pixels, so no scale-back. (If a pre-resize is ever added, divide by the scale like the mock does) | fewest conversions |
+| Input size | feed the full decoded BGR array; Ultralytics letterboxes to `DETECTOR_IMGSZ` (1280 since 2026-12-11) and returns xyxy in the **input image's** pixels = original pixels, so no scale-back. (If a pre-resize is ever added, divide by the scale like the mock does) | fewest conversions |
 | Box | xyxy floats -> clamp to image -> `[x0, y0, x1-x0, y1-y0]` ints; drop w/h <= 0 | contract `[x,y,w,h]` ints |
 | Classes | count all 4; NMS `agnostic_nms=True` so one pipe tagged as 2 classes is counted once; additive `label` per pipe (`Pipe.label: str \| None = None`), not stored | Tang skipped Q1 -> default, NOT confirmed by ML team |
 | Order | sort pipes by box center (y, x) like Hymn | stable, human order; index = `pipes.position` |
@@ -73,6 +73,10 @@ Not in scope (backlog): real model in Docker, GPU, web UI for class labels, chan
 6. Mock timing test `test_detector.py:93` flaky on battery -> fix before the Task 5 gate (problem log).
 7. At 0.25 the web `LOW_CONFIDENCE` 0.5 highlight now fires for 0.25-0.5 pipes -> check in Task 4/6 (updates note (j)).
 
+### Notes for later tasks (reviewer, imgsz 1280, 2026-12-11, non-blocking)
+- (a) photo4's 746 boxes already use 75% of `DETECTOR_MAX_DET` 1000; a bigger stack could hit the cap and undercount silently -> add a warning when `len(pipes) == max_det` (Task 5).
+- (b) `ruff format` is not enforced (pre-existing).
+
 ### api-contract Field status after task 6
 | Field | From | To |
 |---|---|---|
@@ -84,6 +88,27 @@ Not in scope (backlog): real model in Docker, GPU, web UI for class labels, chan
 | speed | OPEN | MEASURED on Tang's PC (task 4 numbers), still no agreed target |
 | classes (new row) | - | OPEN: which of the 4 count as a pipe; what is class `c`? -> ask Game |
 
+## Model comparison 2026-12-11 (orchestrator, offline)
+Why: Tang asked to "test whole" because Game was not sure about the OPEN model questions. Setup: real models on CPU, conf 0.25, `agnostic_nms`, `max_det` 1000; v8 (`models/best.pt`) vs Hymn's older v6 copy, each at imgsz 640 and 1280; the 5 sample photos (re-saved chat photos, NOT camera originals; photo1-2 1108x1477, photo3-5 3060x4080). Before loading v6, its pickle was scanned with pickletools: only torch / ultralytics / collections / builtins.set imports, nothing risky.
+
+| Photo | v8@640 | v8@1280 | v6@640 | v6@1280 | v8<->v6 boxes matched @1280 (IoU>=0.5) |
+|---|---|---|---|---|---|
+| photo1 | 474 | 481 | 477 | 481 | 481 |
+| photo2 | 35 | 36 | 37 | 35 | 35 |
+| photo3 | 397 | 419 | 394 | 421 | 419 |
+| photo4 | 538 | 746 | 376 | 741 | 728 |
+| photo5 | 57 | 58 | 70 | 58 | 57 |
+
+Counts NOT validated (no hand counts) -> Task 4.
+- 640 vs 1280: at 640 the bundles are patchy (missed pipes, seen on marked-up images); at 1280 every bundle is covered. At 1280 conf 0.25 vs 0.5 gives almost the same counts (481/481, 36/35, 419/419, 746/744, 58/57); at 640 they differ a lot (photo4 538 vs 404).
+- v8 vs v6: same counts at 1280, most boxes match; v8 more confident. v6@640 drew a few image-sized wrong boxes and labelled photo4 as "circular pipe".
+- Classes: `c` never predicted by either model on any photo; "rectagular pipe" only 1-19 times (mostly v6@640).
+- False positives: on photo4 v8@1280 put ~15 boxes on the truck's round tail-light reflectors below the load (v6@1280 ~3); the operator removes them on review.
+- Speed (CPU): predict-only warm ~0.09 s at 640, ~0.33 s at 1280. Live through the API at 1280 (tester): first request 2.9 s (model load), warm 0.33 s (1108x1477) / 0.50 s (3060x4080), counts 481/36/419/746/58 exactly, batch of 5 in 2.3 s.
+- Cap: photo4's 746 boxes use 75% of `DETECTOR_MAX_DET` 1000 -> warning at the cap (Task 5, reviewer note (a)).
+- Decision: keep v8, `DETECTOR_IMGSZ` 640 -> 1280 (Tang "Yes, v8 at 1280", 2026-12-11). Game was not consulted.
+- Marked-up comparison images stay in the gitignored samples folder (not committed).
+
 ## Schedule (blocks 08:30-11:30)
 | Date | Block | Work |
 |---|---|---|
@@ -91,11 +116,13 @@ Not in scope (backlog): real model in Docker, GPU, web UI for class labels, chan
 | Thu 12-10 - Wed 12-16 | - | **paused for `plans/m5-close.md`** (C5-C7, Tang's "C plan first" 2026-12-09); ended early: PR #19 merged 12-10 |
 | Thu 12-10 | - | m5-close PR #19 merged -> Tang "Start Task 2". **Task 2 DONE 12-10** (tester + reviewer PASS, not committed), a week ahead of the planned 12-17 / 12-18 |
 | any day from 12-11 | 3 | Task 3 can start as soon as `best.pt` is in `Tang/models/` (first torch install on Tang's PC); planned Mon 12-21 at the latest. **Task 3 DONE Thu 12-10** (tester PASS live + reviewer PASS, not committed) |
-| Tue 12-22 | 4 | Task 4 run on the same 5 camera originals as m5-close + table to Tang; Tang hand-counts |
-| Wed 12-23 | 5 | Tang's threshold answer applied; Task 5 |
-| Thu 12-24 | 6 | Task 6 live check + docs |
-| Fri 12-25 / Mon 12-28 | 7-8 | spare: fix loop (max 3 FAIL loops); also absorbs 1 day of m5-close slip |
-| Tue 12-29 / Wed 12-30 | 9-10 | **buffer**; everything done by Wed 12-30 |
+| Fri 12-11 | - | Model comparison v8 vs v6 at 640 / 1280 (Tang "test whole") -> Tang "Yes, v8 at 1280": `DETECTOR_IMGSZ` 1280 on `tang/yolo-imgsz` (tester + reviewer PASS). Calendar dates set (Tang asked); Thu/Fri 12-17, 12-18, 12-24, 12-25 = Tang's other project, no blocks |
+| Mon 12-14 | - | m5-close C6: Tang brings 5 camera originals + hand counts -> M5 DONE |
+| Tue 12-15 | 4 | Task 4 on the same 5 camera originals + Tang's hand counts; Tang picks the threshold |
+| Wed 12-16 | 5 | Task 5 (real-model test, `max_det` cap warning, full gate) |
+| Mon 12-21 | 6 | Task 6 live check (phone run) + docs |
+| Tue 12-22 / Wed 12-23 | 7-8 | **buffer**: fix loop (max 3 FAIL loops) |
+| Wed 12-30 | - | deadline: everything done |
 | Thu 12-31 | - | holiday, no work |
 Sundays 12-13 / 12-20 / 12-27: weekly review (scribe). If task 2 or 3 slips past Tue 12-22, or m5-close needs more than one extra block (past Thu 12-17): cut task 4's agnostic/class columns and the real-model integration test (task 5 -> backlog), keep the threshold table and the live check.
 
@@ -110,17 +137,17 @@ Sundays 12-13 / 12-20 / 12-27: weekly review (scribe). If task 2 or 3 slips past
 | D6 | Count all 4 classes, `agnostic_nms=True`, extra `label` field (default, not ML-confirmed) | yes | Task 2 |
 
 ## OPEN
-- Which classes count as a pipe, and what is class `c`? -> ask Game (default: all 4, D6)
+- Which classes count as a pipe, and what is class `c`? -> ask Game (default: all 4, D6). 2026-12-11: `c` never predicted by v8 or v6 on the 5 sample photos
 - Speed target per image on the server? -> ask Game/Opor (we only measure)
 - ~~Does Hymn's repo copy have the same sha256 as the Drive file?~~ ANSWERED 2026-12-10: no, it's the older v6 model (see Source). We use v8 (D3).
-- Is v8 really better than v6 on real pipe photos? Saved val scores can't tell (different val sets) -> ask Game; Task 4 can run both on the same photos
-- imgsz 640 (trained) vs 1280? In Task 3, 1280 gave higher confidence and more boxes on one photo -> ask Game which size to run
+- ~~Is v8 really better than v6 on real pipe photos?~~ ANSWERED 2026-12-11 by the model comparison: same counts at 1280 (most boxes match); v8 more confident, more false positives on round reflectors (~15 vs ~3 on photo4). Keep v8
+- ~~imgsz 640 (trained) vs 1280?~~ DECIDED 2026-12-11 by Tang ("Yes, v8 at 1280"): 1280, Game not consulted. At 640 bundles patchy (photo4 538 vs 746)
 - Tang's own launcher run (window shows `detector=yolo`, PC + phone upload with the real model) -> Task 6
 - 5 camera originals still needed (Task 4 + m5-close C6)
 
 ## Risks
 - **0.95 cut-off drops real pipes**: YOLO default is 0.25; val recall 0.86 is at the default. At 0.95 the count can be far below the truth on dense stacks. Task 4 shows the numbers; Tang's value is never changed silently. Side effect: with a 0.95 cut-off no pipe is ever below the web `LOW_CONFIDENCE` 0.5, so the "review this pipe" highlight never fires -> backlog note, not changed here. **CONFIRMED 2026-12-10 (Task 3 live): count 0 on all 3 sample photos (max conf 0.78-0.88). MITIGATED: default 0.25 provisional on Tang's words (D5); final value from Task 4. Side effect flips: the 0.5 highlight now fires for 0.25-0.5 pipes (Task 3 note 7).**
-- **Double counting across classes / cap**: per-class NMS can count one pipe twice (hence `agnostic_nms`); Ultralytics `max_det` default 300 would cap big stacks (hence 1000). Small pipes in 4000 px photos at imgsz 640 may be missed -> visible in task 4, imgsz change = backlog.
+- **Double counting across classes / cap**: per-class NMS can count one pipe twice (hence `agnostic_nms`); Ultralytics `max_det` default 300 would cap big stacks (hence 1000). Small pipes in 4000 px photos at imgsz 640 may be missed -> visible in task 4, imgsz change = backlog. **CONFIRMED + DONE 2026-12-11: at 640 photo4 got ~28% fewer boxes (538 vs 746); default imgsz 1280 (Tang). New: 746 boxes = 75% of `max_det` 1000 -> cap warning in Task 5.**
 - **torch install on Tang's PC** (size, time, Windows wheel issues) and startup time (torch import + load must stay under the launcher's 90 s). Mitigation: install only via task 3 path, fail fast with a clear message, mock stays the default. Task 3: install 117 s, venv +0.7 GB, `/health` 3.1 s; launcher wait for yolo raised to 180 s; first install hit the opencv clash (problem log 2026-12-10), fixed with the headless package.
 - Thread safety: concurrent uploads share one model -> lock (serialises inference; fine for one operator).
 - `api/scripts/compression_benchmark.py` imports `detect`: it stays on mock unless `DETECTOR=yolo` is set (its `MOCK_WARNING` text then is wrong) -> out of scope, note only.

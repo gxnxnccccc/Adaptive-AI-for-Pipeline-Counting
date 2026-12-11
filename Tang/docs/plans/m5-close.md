@@ -59,6 +59,7 @@ Not in scope: new features, web compression changes (`web/src/lib/compress.ts` s
 | Mon 12-14 | Task 4 (tester + reviewer) |
 | Tue 12-15 | Task 5 live proof + docs |
 | Wed 12-16 | Task 6 phone run, fixes, freeze. M5 DONE |
+| **Mon 12-14 (set 2026-12-11)** | **C6 (Task 2)**: Tang brings 5 camera originals + hand counts (hand counts also feed YOLO Task 4 on Tue 12-15) -> run, reviewer re-run, P5 tick if PASS -> M5 DONE. Tasks 1, 3-6 already done 12-09 / 12-10 |
 Slip rule: one extra M5 block takes Thu 12-17 and pushes YOLO by one day (YOLO plan has buffer to 12-30). If no camera originals by Fri 12-11: build Tasks 3-4 with default `jpeg`, run Task 2 the day photos arrive; Task 6 cannot tick P5 until then.
 
 ## Decisions needing Tang's yes
