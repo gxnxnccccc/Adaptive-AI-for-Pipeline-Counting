@@ -68,6 +68,19 @@ def test_undecodable_bytes():
         detect(b"")
 
 
+def test_over_pixel_cap_is_a_value_error_not_a_500(monkeypatch):
+    """OpenCV 5 raises cv2.error for images past OPENCV_IO_MAX_IMAGE_PIXELS (set in the Dockerfiles): it must
+    become the per-image ValueError, without OpenCV's message (it contains build paths)."""
+
+    def over_cap(*_):
+        raise cv2.error("D:\\a\\opencv\\loadsave.cpp:80: pixels <= CV_IO_MAX_IMAGE_PIXELS")
+
+    monkeypatch.setattr(cv2, "imdecode", over_cap)
+    with pytest.raises(ValueError, match="too large or corrupt") as e:
+        detect(_png(np.zeros((10, 10, 3), np.uint8)))
+    assert "loadsave" not in str(e.value)
+
+
 def test_dark_quality_flag():
     img, _ = _stack(bg=5, fg=25)
     assert detect(_png(img))["quality"]["brightness"] == "dark"

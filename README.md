@@ -30,7 +30,7 @@ Data is kept in memory and is lost when the containers restart. To use Supabase 
 # terminal 1: API
 cd api
 python -m venv .venv
-.venv/Scripts/pip install -r requirements.txt     # macOS/Linux: .venv/bin/pip
+.venv/Scripts/pip install -r requirements-dev.txt # runtime + test tools. macOS/Linux: .venv/bin/pip
 cp .env.example .env                              # optional: Supabase keys. The API starts without them
 .venv/Scripts/python -m uvicorn app.main:app --port 8000
 
