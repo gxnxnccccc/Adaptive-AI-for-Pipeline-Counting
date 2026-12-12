@@ -5,7 +5,7 @@ Runs on every pull request and every push except to `main`. No secrets needed.
 
 | Job | Checks | Same thing locally |
 |---|---|---|
-| `api` | ruff, API tests, launcher tests | `ruff check .` and `pytest` in `api/`; `pytest demo/tests` at the root |
+| `api` | ruff (API and `ml/`), API tests, launcher tests | `ruff check .` in `api/` and `ml/`; `pytest` in `api/`; `pytest demo/tests` at the root |
 | `web` | lint, vitest, build (Node 24) | in `web/`: `npm ci`, `npm run lint`, `npx vitest run`, `npm run build` |
 | `docker` | compose and bundled image build; the container answers `/health` and serves the site | `docker compose build`; `docker build -t spds .` |
 | `secrets` | gitleaks over the whole history | `docker run --rm -v "${PWD}:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --redact` |

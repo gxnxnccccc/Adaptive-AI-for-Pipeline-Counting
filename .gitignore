@@ -20,3 +20,6 @@ demo/build/
 demo/.live-stamps.json
 models/
 *.pt
+datasets/
+ml/runs/
+ml/*.log

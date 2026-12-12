@@ -22,6 +22,8 @@ jobs:
       - run: pip install -r api/requirements-dev.txt
       - run: ruff check .
         working-directory: api
+      - run: ruff check .  # training scripts: lint only, they need a GPU and the dataset to run
+        working-directory: ml
       - run: pytest -q
         working-directory: api
       - run: pytest demo/tests -q

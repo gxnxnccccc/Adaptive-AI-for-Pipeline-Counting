@@ -34,7 +34,7 @@ class Settings(BaseSettings):
     # agree within ~1% and conf 0.25 vs 0.5 barely moves the count. Cost: ~0.33-0.50 s/photo warm on CPU
     # end-to-end (1108x1477 / 3060x4080 photos) vs ~0.09 s predict-only at 640.
     detector_imgsz: int = Field(1280, ge=320, le=2048)
-    detector_max_det: int = 1000  # DETECTOR_MAX_DET: max boxes per image (Ultralytics default 300 caps big stacks)
+    detector_max_det: int = 2000  # DETECTOR_MAX_DET: max boxes per image; the dataset has photos with ~1,560 pipes
 
     @field_validator("detector_imgsz")
     @classmethod

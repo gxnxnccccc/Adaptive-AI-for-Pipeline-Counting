@@ -3,6 +3,8 @@
 Newest first. Done with Claude Code.
 
 ## 2026-12-12
+- **Training set-up (`ml/`):** own venv (CUDA torch 2.11 + Ultralytics 8.4.234, same range as the API image). `prep.py` turns a Roboflow export into a training copy, `count_eval.py` measures counting error and picks `DETECTOR_CONF`, `roboflow_baseline.py` measures the hosted Roboflow workflow the same way. Trial 1 (YOLO26s, imgsz 1280, batch 2) is running. CI lints `ml/`.
+- **API for the real model:** `DETECTOR_MAX_DET` default 1000 -> 2000. Contract: box format, crop box, boxes vs circles, `label` and method marked implemented; confidence and speed stay OPEN until the counting-error run.
 - **Answers to the handoff questions:** recorded in the [handoff](handoff.md). Push approved; the model comes from Roboflow.
 - **Roboflow template:** `scripts/roboflow_weights.py` loads `ROBOFLOW_API_KEY` from `api/.env` and writes to `models/`; the Roboflow snippet is pasted in by me. `roboflow` is not added to requirements.
 - **Push:** `API`, `backup/pre-restructure` and tag `pre-restructure` pushed for the first CI run.
@@ -21,4 +23,9 @@ Newest first. Done with Claude Code.
 |---|---|---|
 | A huge-dimension image gave a 500 once a pixel limit applied | OpenCV 5 raises `cv2.error` there instead of returning nothing | Caught and reported per photo |
 | Setting the OpenCV pixel limit from Python did nothing | OpenCV reads the variable from the process start environment | Set in the Dockerfiles |
+| Roboflow v8 export not trainable: no valid split, 21 photos in both train and test, 3-6 augmented copies per photo, stretched to 512 px | Roboflow export settings | New export (v10): 1280 px, no augmentation |
+| 91 photos uploaded twice to the Roboflow project, 47 of them across splits | Duplicate uploads, which a Roboflow re-split does not remove | `ml/prep.py` keeps one copy (test > valid > train) |
+| Photos with up to 1,557 pipes; Ultralytics keeps 300 boxes, the API kept 1000 | Defaults made for sparse scenes | `max_det=2000` in training, evaluation and the API |
+| AutoBatch chose batch 1 on the 6 GB GPU; batch 4 spilled into system RAM (2.2 s/step) | AutoBatch's memory fit failed | Fixed `batch=2` (3.4 GB) |
+| Ultralytics saved runs under `runs/detect/ml/runs/` | Relative `project=` is nested by Ultralytics 8.4 | Absolute `project=` path |
 | Detection takes about 5 s per photo (3 photos: p50 15.9 s) | The mock detector's `HoughCircles` | Not tuned: YOLO replaces it |

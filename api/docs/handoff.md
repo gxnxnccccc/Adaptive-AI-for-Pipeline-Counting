@@ -30,11 +30,12 @@
 | Box format, confidence threshold and crop box are still OPEN in the [contract](../../docs/api-contract.md) | ML team |
 
 ## Next steps
-1. Check the Actions tab for the first GitHub run; fix anything that fails on GitHub but passed locally.
-2. Plan CI/CD for the whole project (`main` included) from what the first run shows; I approve before it is built.
-3. Once `roboflow_weights.py` is filled in: fetch the model, analyze it (format, license: answers 6 and 7), YOLO image test, latency on the memory instance, tune `DETECTOR_CONF` / `DETECTOR_IMGSZ`.
-4. Pull request `API` into `main`.
-5. Deploy job and image for the company server; authentication before any customer access.
+1. Training (`ml/`, see `ml/README.md`): trial 1 YOLO26s at 1280 running; then `count_eval.py` (valid -> threshold, test once), then trial 2 YOLO11s. Up to 5 trials on Roboflow export v10 (`datasets/v9`); if they fail, re-export with "Fit within" 1280 and split 70/15/15.
+2. Copy the winner to `models/best.pt`, set the `DETECTOR_CONF` default from the run, YOLO image test, latency (memory instance).
+3. Check counts on real, unstretched photos: the v10 export is stretched to 1280x1280, the API keeps the aspect ratio. A test-split score does not show this gap.
+4. Roboflow baseline: new key in `api/.env` (the old one passed through chat: rotate it), `pip install inference-sdk` in `ml/.venv`, run `ml/roboflow_baseline.py`.
+5. Pull request `API` into `main` (after the real tests). Branch protection on `main` by the repository owner.
+6. Deploy job and image for the company server; authentication before any customer access.
 
 ## After merging to main
 - Branches that still use `Tang/...` need a rebase.

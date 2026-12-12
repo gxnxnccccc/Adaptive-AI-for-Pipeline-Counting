@@ -13,7 +13,7 @@ Response (proposed):
       "image_id": "img_1",
       "count": 42,
       "crop_box": [x, y, w, h],
-      "pipes": [{ "box": [x, y, w, h], "confidence": 0.93 }],
+      "pipes": [{ "box": [x, y, w, h], "confidence": 0.93, "label": "circular pipe" }],
       "quality": { "brightness": "ok|dark|bright", "blur": "ok|blurry" },
       "original_bytes": 3120000
     }
@@ -119,12 +119,13 @@ Dashboard charts. `days` 1-31 (default 7), else 422. Same 503 as other endpoints
 ## Field status
 | Field | Status | Question for ML team |
 |---|---|---|
-| box format | OPEN | pixels or normalized 0-1? [x,y,w,h] or [x1,y1,x2,y2]? |
-| confidence | OPEN | 0-1? which threshold counts as a pipe? |
-| crop_box | OPEN | does the model give it, or do we compute it from pipe boxes? |
-| circles vs boxes | OPEN | OpenCV HoughCircles gives (cx, cy, r), YOLO gives boxes. Which one? |
-| speed | OPEN | seconds per image on the server? |
-| method | OPEN | OpenCV or YOLO, decided by ML team |
+| box format | implemented (YOLO adapter, 2026-12-12) | `[x, y, w, h]` in pixels of the uploaded image, top-left origin, integers |
+| confidence | OPEN | 0-1 (implemented). Threshold `DETECTOR_CONF`: set from the counting-error run in `ml/count_eval.py` |
+| crop_box | implemented | computed by the API: the union of all pipe boxes (`null` with no pipes) |
+| circles vs boxes | implemented | boxes |
+| label | implemented, optional | model class name: `c-shape pipe`, `circular pipe`, `no hole pipe`, `rectangular pipe`. Every class is counted. The mock sends none |
+| speed | OPEN | seconds per image on the server? Measure with `api/scripts/latency.py` once `models/best.pt` exists |
+| method | implemented, sign-off by ML team | YOLO (Ultralytics), trained in `ml/` |
 
 Low-confidence threshold for "review this pipe" highlight: **OPEN** (record the agreed number here).
 
