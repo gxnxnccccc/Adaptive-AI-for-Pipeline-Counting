@@ -1,7 +1,8 @@
 # Handoff (2026-12-12)
 
 ## State
-- Branch `API`, pushed to `origin` with `backup/pre-restructure` and tag `pre-restructure` (2026-12-12). Layout: `api/ web/ demo/ docs/` at the root.
+- Branch `API`, pushed to `origin` with `backup/pre-restructure` and tag `pre-restructure` (2026-12-12). CI green on GitHub.
+- First real model trained (YOLO26s, `ml/`), in `models/best.pt` on this PC; not yet run through the API. Layout: `api/ web/ demo/ docs/` at the root.
 - The API works with the mock detector; tests, lint and the smoke test pass (445 API, 87 demo, 246 web).
 - The YOLO path runs in Docker with the weights mounted from `models/best.pt` on this PC (`docker build --build-arg YOLO=1`, see the [overview](overview.md)). Tested only with a stand-in model (`AI/yolov8n.pt`), not the real pipe weights.
 - CI/CD is written and reproduced locally on Linux. It has **not run on GitHub** until the branch is pushed. The release image runs the mock detector.
@@ -30,8 +31,8 @@
 | Box format, confidence threshold and crop box are still OPEN in the [contract](../../docs/api-contract.md) | ML team |
 
 ## Next steps
-1. Training (`ml/`, see `ml/README.md`): trial 1 YOLO26s at 1280 running; then `count_eval.py` (valid -> threshold, test once), then trial 2 YOLO11s. Up to 5 trials on Roboflow export v10 (`datasets/v9`); if they fail, re-export with "Fit within" 1280 and split 70/15/15.
-2. Copy the winner to `models/best.pt`, set the `DETECTOR_CONF` default from the run, YOLO image test, latency (memory instance).
+1. Trial 1 done (YOLO26s: test MAE 17.9, 71% of photos within 5%, see the work log); `models/best.pt` is that model. Look at the two worst test photos first (`IMG_20250114_155532`: +545, `IMG_20250205_094527`: -483): label gaps or a model failure? Then trial 2 (YOLO11s, same command with `model=ml/pretrained/yolo11s.pt`); up to 5 trials before re-exporting with "Fit within" 1280.
+2. YOLO image test with `models/best.pt`, latency (memory instance).
 3. Check counts on real, unstretched photos: the v10 export is stretched to 1280x1280, the API keeps the aspect ratio. A test-split score does not show this gap.
 4. Roboflow baseline: new key in `api/.env` (the old one passed through chat: rotate it), `pip install inference-sdk` in `ml/.venv`, run `ml/roboflow_baseline.py`.
 5. Pull request `API` into `main` (after the real tests). Branch protection on `main` by the repository owner.

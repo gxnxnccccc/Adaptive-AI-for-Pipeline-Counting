@@ -17,7 +17,7 @@ def test_detector_defaults(clean_env):
     s = Settings(_env_file=None)
     assert s.detector == "mock"
     assert s.model_path == (API_DIR / ".." / "models" / "best.pt").resolve()
-    assert s.detector_conf == 0.25  # provisional (Tang 2026-12-10): 0.95 gave count 0 on real photos
+    assert s.detector_conf == 0.45  # ml/count_eval.py on valid, YOLO26s 2026-12-12
     assert s.detector_imgsz == 1280  # Tang 2026-12-11: 640 missed ~200 pipes on the biggest sample
     assert s.detector_max_det == 2000
 

@@ -120,7 +120,7 @@ Dashboard charts. `days` 1-31 (default 7), else 422. Same 503 as other endpoints
 | Field | Status | Question for ML team |
 |---|---|---|
 | box format | implemented (YOLO adapter, 2026-12-12) | `[x, y, w, h]` in pixels of the uploaded image, top-left origin, integers |
-| confidence | OPEN | 0-1 (implemented). Threshold `DETECTOR_CONF`: set from the counting-error run in `ml/count_eval.py` |
+| confidence | implemented | 0-1. Threshold `DETECTOR_CONF` = 0.45: lowest counting error on the valid split (YOLO26s, 2026-12-12) |
 | crop_box | implemented | computed by the API: the union of all pipe boxes (`null` with no pipes) |
 | circles vs boxes | implemented | boxes |
 | label | implemented, optional | model class name: `c-shape pipe`, `circular pipe`, `no hole pipe`, `rectangular pipe`. Every class is counted. The mock sends none |

@@ -3,6 +3,7 @@
 Newest first. Done with Claude Code.
 
 ## 2026-12-12
+- **Trial 1 result (YOLO26s, imgsz 1280):** early stop at epoch 116, best epoch 86, 3.1 h on the RTX 4050. Valid: P 0.857, R 0.883, mAP50 0.889, mAP50-95 0.704. Counting error, threshold 0.45 chosen on valid, test split (133 photos, 23,629 pipes): MAE 17.9 pipes per photo, mean error 10.2%, 71.4% of photos within 5%, bias +0.75. Two dense photos (~775 pipes) hold most of the error (+545 and -483); without them MAE is about 10. `best.pt` copied to `models/` (not committed); `DETECTOR_CONF` default 0.25 -> 0.45.
 - **Training set-up (`ml/`):** own venv (CUDA torch 2.11 + Ultralytics 8.4.234, same range as the API image). `prep.py` turns a Roboflow export into a training copy, `count_eval.py` measures counting error and picks `DETECTOR_CONF`, `roboflow_baseline.py` measures the hosted Roboflow workflow the same way. Trial 1 (YOLO26s, imgsz 1280, batch 2) is running. CI lints `ml/`.
 - **API for the real model:** `DETECTOR_MAX_DET` default 1000 -> 2000. Contract: box format, crop box, boxes vs circles, `label` and method marked implemented; confidence and speed stay OPEN until the counting-error run.
 - **Answers to the handoff questions:** recorded in the [handoff](handoff.md). Push approved; the model comes from Roboflow.
