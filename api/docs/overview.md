@@ -53,3 +53,10 @@ $env:DEMO_MEMORY="true"; $env:SUPABASE_URL="none"    # terminal 1: "none" overri
 .venv\Scripts\python -m scripts.latency --base http://127.0.0.1:8001 http://127.0.0.1:8002 --dir ..\samples
 ```
 The Supabase side writes real draft batches (operator `latency`); the script header shows how to delete them. With the mock detector an upload is dominated by detection (about 5 s per photo), so compare the two `GET` rows, or wait for YOLO.
+
+Real YOLO model, hosted on this PC for now: put the weights at `models/best.pt` in the repository root (gitignored), then
+```powershell
+docker build --build-arg YOLO=1 -t spds-yolo .
+docker run -p 127.0.0.1:8000:8000 -e DETECTOR=yolo -e MODEL_PATH=/models/best.pt -v ${PWD}/models:/models:ro spds-yolo
+```
+`/health` then reports `"detector":"yolo"`. Without the file the container exits with "model file is missing". Without Docker: `pip install -r requirements-model.txt` in `api/.venv`, then `DETECTOR=yolo`.

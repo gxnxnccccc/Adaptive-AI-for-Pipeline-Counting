@@ -2,6 +2,7 @@
 # (keeps the dataset, .env files and model weights out).
 *
 !api/requirements.txt
+!api/requirements-model.txt
 !api/app
 !web
 web/node_modules

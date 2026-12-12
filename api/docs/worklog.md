@@ -2,6 +2,10 @@
 
 Newest first. Done with Claude Code.
 
+## 2026-12-12
+- **YOLO image:** `docker build --build-arg YOLO=1` adds CPU torch + Ultralytics (1.66 GB); weights are mounted at run time, never baked in. Without weights the container stops with a clear error; with a stand-in model it starts and returns detections. Not tested with the real `best.pt`.
+- **Agent team:** roles, stages and skill-picking rule added to `CLAUDE.md` and `AGENTS.md`.
+
 ## 2026-12-11
 - **Review:** read the API, scanned the git history for secrets (none), audited dependencies. Result: [security review](security-review.md).
 - **Restructure:** removed the previous agent and workflow documents, moved everything from `Tang/` to the repository root. Backup: tag `pre-restructure`.

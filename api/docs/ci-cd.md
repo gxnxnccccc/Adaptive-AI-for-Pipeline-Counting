@@ -32,5 +32,5 @@ A new package is private. For others to pull it, the repository owner must grant
 Dependabot proposes updates for Python, npm and GitHub Actions monthly.
 
 ## Not built yet
-- **YOLO image.** The published image runs the mock detector. Needs a download location for `best.pt`, then `requirements-model.txt` (CPU torch) in a second image.
+- **Published YOLO image.** The published image runs the mock detector. The YOLO image (`--build-arg YOLO=1`) works locally with weights on this PC, see the overview; publishing it waits for the AGPL answer (security review) and a place to host `best.pt`.
 - **Deploy to the company server.** Needs: how to reach it, whether it runs Docker, and what sits in front of it (TLS, authentication).
