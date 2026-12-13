@@ -16,10 +16,12 @@ Newest first. Done with Claude Code.
 - **`/health`:** lists the models in use with `up` / `down`, and `degraded` when one is down.
 - **Docs:** [API guide](../../docs/api-guide.md) for the full-stack team, with examples captured from the running API.
 - **Checked:** API 495 tests (1 skipped), entry test 5, demo 121, ruff; real model locally and in the YOLO Docker image (8 photos, same counts as the model alone).
+- **CI/CD for every team:** separate `ml` job (also builds the real-model image), new `contract` job (the web's API types must match the API), one `passed` check for branch protection, code owners, pull request template. Guide moved to [docs/ci-cd.md](../../docs/ci-cd.md). Regenerated `web/src/lib/api-types.ts` (full-stack team's file): it was already missing `label`.
 
 ### Problems found (for the report)
 | Problem | Cause | What happened |
 |---|---|---|
+| The web's generated API types were out of date (`label` missing) | Nothing checked them | New `contract` job |
 | 14 photos have exactly 300 labels | Probably auto-labelled with YOLO's default limit of 300 boxes | Part of the label check list |
 | `IMG_20250114_155532` (test): model +545 | Label gap: four small-pipe bundles only partly labelled | Fix in Roboflow, then re-score |
 | `DO25110257_3_Pittawat` (valid): 47 labels, about 480 pipes counted by YOLO11s | Label gap: most of the load is unlabelled | Changes which model wins on valid |

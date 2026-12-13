@@ -1,10 +1,11 @@
 # Handoff (2026-12-13)
 
 ## State
-- Branch `API`, with `main` merged in. Pushed up to `2047933` (CI green); later commits are local until pushed.
+- Branch `API`, with `main` merged in. Pushed up to `56d1dd9` (CI green); later commits are local until pushed.
 - API 495 tests (1 skipped), entry test 5, demo 121 pass.
 - **Model slot:** `models/best.pt` + `models/best.json` (git-ignored), now YOLO26s at 0.45. New models go in through `ml/promote.py` ([how](../../ml/README.md#put-a-model-in-the-slot)). `/health` lists models as up or down.
 - **Full-stack team:** [API guide](../../docs/api-guide.md).
+- **CI/CD for every team:** [guide](../../docs/ci-cd.md). An API change fails CI until `web/src/lib/api-types.ts` is regenerated.
 - The model is tested through the API and the YOLO Docker image: same counts as the model alone.
 - Never run against a real Supabase project.
 
@@ -25,14 +26,14 @@
 1. Me: fix labels in Roboflow from `datasets/label-check/suspicious.csv` (268 photos; the 54 with 50+ missing labels first).
 2. Re-export, run both models through `ml/promote.py`, retrain if needed. Don't choose a model before that: the scores are too close for these labels.
 3. Per-photo checks ("needs review") with limits set on the fixed labels. Design and open questions: [whiteboard](https://claude.ai/artifact/Lk3k64Yyk8mphXTZBMaysD).
-4. Migration to store the model name per batch and the type per pipe, if agreed.
+4. Migration to store each model's count per photo and the type per pipe: SQL drafted and tested on a plain Postgres, not committed. If agreed: apply it to Supabase first, then merge the code that uses it.
 5. Real unstretched photos in `samples/` through the API: does the count hold?
 6. Roboflow baseline, when the key is in `api/.env`.
-7. Pull request `API` into `main`; branch protection requiring CI.
+7. Pull request `API` into `main`; then the repository owner requires the `passed` check on `main`.
 8. Tell Tang: the threshold now lives in `best.json`; the v8 model needs its own (`conf` 0.25).
 
 ## Decisions (2026-12-12)
-1. **Push / CI:** pushing is allowed when I say so. Goal: CI/CD for the whole project, `main` included. CI already checks api, web, demo, docker, secrets and lints `ml/`; branches get it once they contain `main` after the merge.
+1. **Push / CI:** pushing is allowed when I say so. Goal: CI/CD for the whole project, `main` included. Branches get the checks once they contain `main` after the merge.
 2. **Model:** trained locally (I am on the ML team, AI engineer), not the hosted Roboflow workflow. The Roboflow snippet became a baseline.
 3. **Supabase keys:** none. Latency on the memory instance only.
 4. **Company server:** open, no deploy job.

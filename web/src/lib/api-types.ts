@@ -100,7 +100,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Health */
+        /**
+         * Health
+         * @description Always 200 while the API runs; read `status`.
+         */
         get: operations["health_health_get"];
         put?: never;
         post?: never;
@@ -205,6 +208,30 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** Health */
+        Health: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "degraded";
+            /**
+             * Storage
+             * @enum {string}
+             */
+            storage: "supabase" | "memory" | "none";
+            /**
+             * Detector
+             * @enum {string}
+             */
+            detector: "mock" | "yolo";
+            /** Models Total */
+            models_total: number;
+            /** Models Up */
+            models_up: number;
+            /** Models */
+            models: components["schemas"]["ModelStatus"][];
+        };
         /** ImageCorrection */
         ImageCorrection: {
             /** Image Id */
@@ -262,12 +289,30 @@ export interface components {
             /** Items */
             items: components["schemas"]["ImageUrl"][];
         };
+        /** ModelStatus */
+        ModelStatus: {
+            /** Name */
+            name: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "up" | "down";
+            /** Error */
+            error: string | null;
+            /** Conf */
+            conf: number;
+            /** Imgsz */
+            imgsz: number;
+        };
         /** Pipe */
         Pipe: {
             /** Box */
             box: number[];
             /** Confidence */
             confidence: number;
+            /** Label */
+            label?: string | null;
         };
         /** Quality */
         Quality: {
@@ -513,7 +558,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["Health"];
                 };
             };
         };

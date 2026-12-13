@@ -28,7 +28,7 @@ Run pytest and ruff before every commit. If you touch `demo/`, also run `api/.ve
 - Do not set `DETECTOR` in `api/.env` (the tests read that file).
 
 ## Docs
-[overview](docs/overview.md), [security review](docs/security-review.md), [CI/CD](docs/ci-cd.md), [work log](docs/worklog.md), [handoff](docs/handoff.md). Update the work log and handoff when a task ends.
+[overview](docs/overview.md), [security review](docs/security-review.md), [CI/CD](../docs/ci-cd.md), [work log](docs/worklog.md), [handoff](docs/handoff.md). Update the work log and handoff when a task ends.
 
 ## Agent team
 Spawn agents only when I ask for the team (each one is a full session). Otherwise work alone and follow the same rules. Per-role detail: [AGENTS.md](AGENTS.md).

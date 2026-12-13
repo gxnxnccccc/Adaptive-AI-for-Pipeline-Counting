@@ -22,12 +22,27 @@ jobs:
       - run: pip install -r api/requirements-dev.txt
       - run: ruff check .
         working-directory: api
-      - run: ruff check .  # training scripts need a GPU and the dataset: lint here, plus the entry test's own tests
-        working-directory: ml
-      - run: pytest ml -q
       - run: pytest -q
         working-directory: api
       - run: pytest demo/tests -q
+
+  ml:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: api/requirements*.txt
+      - run: pip install -r api/requirements-dev.txt
+      - run: ruff check .  # training needs a GPU and the dataset: only lint and the entry test's own tests run here
+        working-directory: ml
+      - run: pytest ml -q
+      - name: The image that runs the real model builds and loads its packages
+        run: |
+          docker build --build-arg YOLO=1 -t spds-yolo .
+          docker run --rm spds-yolo python -c "import ultralytics, app.main"
 
   web:
     runs-on: ubuntu-latest
@@ -45,6 +60,33 @@ jobs:
       - run: npm run lint
       - run: npx vitest run
       - run: npm run build
+
+  contract:  # API and web agree: the web's generated types match the API
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: api/requirements*.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: pip install -r api/requirements.txt
+      - run: npm ci
+        working-directory: web
+      - run: python -c "import json; from app.main import app; print(json.dumps(app.openapi()))" > "$RUNNER_TEMP/openapi.json"
+        working-directory: api
+      - run: npx openapi-typescript "$RUNNER_TEMP/openapi.json" -o src/lib/api-types.ts
+        working-directory: web
+      - run: |
+          git diff --exit-code web/src/lib/api-types.ts || {
+            echo "::error::The API changed but web/src/lib/api-types.ts did not. Run the API, then 'npm run gen:types' in web/, and commit the file."
+            exit 1
+          }
 
   docker:
     runs-on: ubuntu-latest
@@ -67,3 +109,10 @@ jobs:
         with:
           fetch-depth: 0  # scan every commit
       - run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --redact --verbose
+
+  passed:  # the one check to require in the branch protection of main
+    if: always()
+    needs: [api, ml, web, contract, docker, secrets]
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}" = false

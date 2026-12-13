@@ -1,7 +1,7 @@
 # api/
 FastAPI backend. Run: see [../README.md](../README.md).
 
-Docs: [overview](docs/overview.md), [security review](docs/security-review.md), [CI/CD](docs/ci-cd.md), [work log](docs/worklog.md), [handoff](docs/handoff.md).
+Docs: [overview](docs/overview.md), [security review](docs/security-review.md), [CI/CD](../docs/ci-cd.md), [work log](docs/worklog.md), [handoff](docs/handoff.md).
 
 | Path | What |
 |---|---|
