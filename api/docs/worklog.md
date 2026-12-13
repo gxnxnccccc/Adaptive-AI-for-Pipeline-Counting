@@ -2,6 +2,21 @@
 
 Newest first. Done with Claude Code.
 
+## 2026-12-13
+- **Merged `main` into `API`** (Tang's YOLO sweep, real-model test, `max_det` warning, launcher fixes) and moved them to the new layout. Kept `DETECTOR_CONF` 0.45 (main had 0.25 for the v8 model); one sweep test now checks "untouched" instead of 0.25. Backup tag `pre-merge-main`. Pushed; CI green on `2047933`.
+- **Trial 2 (YOLO11s, imgsz 1280):** 150 epochs, best 125, 2.7 h; P 0.829, R 0.882, mAP50 0.891, mAP50-95 0.707. Valid counting MAE 30.89 at conf 0.30 (YOLO26s: 29.21 at 0.45), so `models/best.pt` stays YOLO26s. Test once at 0.30: MAE 14.47, mean error 9.9%, 75.2% within 5%, bias +5.82 (YOLO26s: 17.9, 10.2%, 71.4%, +0.75).
+- **The choice is not settled:** without one mislabelled valid photo the order flips (YOLO11s 28.70 at 0.25, YOLO26s 29.17 at 0.45). YOLO11s also counts the failed test photo right (+3 against -483).
+- **Real model checked:** API, YOLO Docker image and a direct model call give the same count on 8 test photos. API 486 tests (1 skipped, no sample photo), demo 121, web 246, ruff, web lint and build pass.
+- **Latency (CPU, 3 photos per upload, p50):** YOLO26s 1.24 s, YOLO11s 1.61 s, Docker (YOLO26s) 1.26 s.
+
+### Problems found (for the report)
+| Problem | Cause | What happened |
+|---|---|---|
+| `IMG_20250114_155532` (test): model +545 | Label gap: four small-pipe bundles only partly labelled | Fix in Roboflow, then re-score |
+| `DO25110257_3_Pittawat` (valid): 47 labels, about 480 pipes counted by YOLO11s | Label gap: most of the load is unlabelled | Changes which model wins on valid |
+| `IMG_20250205_094527` (test): YOLO26s -483 | Model failure on grey pipe ends with tape crosses | YOLO11s counts it within 3 |
+| Local `api/.venv` loads OpenCV 4.13, not the pinned 5.1 | `inference-sdk` installed there brought `opencv-python` | Left as is; CI and Docker use the pins |
+
 ## 2026-12-12
 - **Trial 1 result (YOLO26s, imgsz 1280):** early stop at epoch 116, best epoch 86, 3.1 h on the RTX 4050. Valid: P 0.857, R 0.883, mAP50 0.889, mAP50-95 0.704. Counting error, threshold 0.45 chosen on valid, test split (133 photos, 23,629 pipes): MAE 17.9 pipes per photo, mean error 10.2%, 71.4% of photos within 5%, bias +0.75. Two dense photos (~775 pipes) hold most of the error (+545 and -483); without them MAE is about 10. `best.pt` copied to `models/` (not committed); `DETECTOR_CONF` default 0.25 -> 0.45.
 - **Training set-up (`ml/`):** own venv (CUDA torch 2.11 + Ultralytics 8.4.234, same range as the API image). `prep.py` turns a Roboflow export into a training copy, `count_eval.py` measures counting error and picks `DETECTOR_CONF`, `roboflow_baseline.py` measures the hosted Roboflow workflow the same way. Trial 1 (YOLO26s, imgsz 1280, batch 2) is running. CI lints `ml/`.

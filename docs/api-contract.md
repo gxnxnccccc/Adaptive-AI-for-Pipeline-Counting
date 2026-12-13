@@ -124,7 +124,7 @@ Dashboard charts. `days` 1-31 (default 7), else 422. Same 503 as other endpoints
 | crop_box | implemented | computed by the API: the union of all pipe boxes (`null` with no pipes) |
 | circles vs boxes | implemented | boxes |
 | label | implemented, optional | model class name: `c-shape pipe`, `circular pipe`, `no hole pipe`, `rectangular pipe`. Every class is counted. The mock sends none |
-| speed | OPEN | seconds per image on the server? Measure with `api/scripts/latency.py` once `models/best.pt` exists |
+| speed | measured 2026-12-13 | about 0.4 s per photo on a laptop CPU: a 3-photo upload of 1280x1280 photos is p50 1.24 s, p95 1.56 s locally and p50 1.26 s in the YOLO Docker image (memory storage, `api/scripts/latency.py`, 10 runs). Full-size phone photos not measured this way |
 | method | implemented, sign-off by ML team | YOLO (Ultralytics), trained in `ml/` |
 
 Low-confidence threshold for "review this pipe" highlight: **OPEN** (record the agreed number here).
