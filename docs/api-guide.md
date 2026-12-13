@@ -244,7 +244,7 @@ Links stop working after `expires_in` seconds (10 minutes). Don't save them; ask
 - The app should not write to the database or the bucket directly. The secret key stays on the API server.
 - Nothing is deleted automatically, drafts included. How long to keep photos is still to be decided.
 - Stored photos can still contain GPS data when the file was not re-encoded.
-- **Recommended next:** store the model name with each batch and the type with each pipe. Without them you cannot tell which model made a count, or compare models on real work. It needs a database migration, so it is not done yet.
+- **Recommended next:** store the model name with each batch and the type with each pipe. Without them you cannot tell which model made a count, or compare models on real work. It needs a database migration, so it is not done yet ([planned SQL](api-contract.md#planned-migration-model-counts-and-pipe-type-not-applied)).
 
 ## Errors
 
@@ -275,7 +275,8 @@ If the app and API are on different addresses, the browser can report a `500` as
 Don't build against these until they appear in this guide:
 
 - A "needs review" mark per photo with the reason, so operators only check doubtful photos.
-- A second model that cross-checks the first. It would appear in `models`.
+- Up to three models that vote: a pipe counts when at least two of them find it. You would still get one count and one list of boxes; the models would appear in `models`.
+- Storing each model's count and the pipe type ([planned SQL](api-contract.md#planned-migration-model-counts-and-pipe-type-not-applied)).
 - Login. `operator_id` would then come from the account instead of the app.
 
 Questions about fields or behaviour go to the API owner. If you need a new field, ask before working around it.

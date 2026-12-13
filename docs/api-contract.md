@@ -145,3 +145,19 @@ Client-side quality thresholds (`web/src/lib/quality.ts`): **OPEN**, tune on rea
 `api/supabase/migrations/20261104_init.sql`, `20261104_images_excluded.sql` and `20261109_pipes_position.sql` are **APPLIED** to Supabase "Capstone" (2026-12-01, via the Supabase connector). Without the last two, confirm with `image_ids` and every upload fail. Live smoke test against it passed 2026-12-01 (`plans/merge-api.md`).
 `20261202_image_storage.sql` (columns `storage_path` / `stored_bytes` + private bucket `pipe-images`) is **APPLIED** to Supabase "Capstone" (2026-12-02, via the Supabase connector; verified: both columns nullable, bucket private, 15728640 bytes, jpeg/png/webp, 0 storage policies). Live smoke test of image storage against Supabase **passed** 2026-12-02 (`plans/image-storage.md`). Anonymous denial was not tested live.
 Live smoke test with corrections (1 removed + 1 added) and history totals (model_total, actual_amount, variance, flagged, confirmed_at) **passed** 2026-12-03 against "Capstone" (`plans/confirm-and-history.md` T6).
+
+## Planned migration: model counts and pipe type (NOT applied)
+Nothing to do yet: no code uses these columns. The SQL file is added to `api/supabase/migrations/` together with that code.
+
+| New column | Holds | Empty (`null`) when |
+|---|---|---|
+| `images.model_counts` | Each model's own count for the photo, e.g. `{"yolo26s-1280": 30}`. One key per model, so it also fits several models | Uploaded before the migration |
+| `pipes.label` | Pipe type, e.g. `circular pipe` | Mock detector, boxes added by the operator, older rows |
+
+```sql
+alter table public.images add column model_counts jsonb check (jsonb_typeof(model_counts) = 'object');
+alter table public.pipes add column label text check (length(label) between 1 and 64);
+```
+
+Tested after the four existing migrations on a temporary Postgres 16 (2026-12-13), not on Supabase.
+**Order matters:** apply it to Supabase first, then merge the code. The other way round, every upload fails with `503`.

@@ -7,7 +7,7 @@
 - **Full-stack team:** [API guide](../../docs/api-guide.md).
 - **CI/CD for every team:** [guide](../../docs/ci-cd.md). An API change fails CI until `web/src/lib/api-types.ts` is regenerated.
 - The model is tested through the API and the YOLO Docker image: same counts as the model alone.
-- Never run against a real Supabase project.
+- This version with the real model has not run against Supabase. An earlier version with the mock detector passed live tests on "Capstone" (last 2026-12-10).
 
 ## Training (`ml/`, details in [ml/README.md](../../ml/README.md))
 | | YOLO26s (trial 1) | YOLO11s (trial 2) |
@@ -26,7 +26,7 @@
 1. Me: fix labels in Roboflow from `datasets/label-check/suspicious.csv` (268 photos; the 54 with 50+ missing labels first).
 2. Re-export, run both models through `ml/promote.py`, retrain if needed. Don't choose a model before that: the scores are too close for these labels.
 3. Per-photo checks ("needs review") with limits set on the fixed labels. Design and open questions: [whiteboard](https://claude.ai/artifact/Lk3k64Yyk8mphXTZBMaysD).
-4. Migration to store each model's count per photo and the type per pipe: SQL drafted and tested on a plain Postgres, not committed. If agreed: apply it to Supabase first, then merge the code that uses it.
+4. Migration to store each model's count per photo and the type per pipe: agreed, SQL in the [contract](../../docs/api-contract.md#planned-migration-model-counts-and-pipe-type-not-applied). Build it on its own branch; apply it to Supabase first, then merge the code.
 5. Real unstretched photos in `samples/` through the API: does the count hold?
 6. Roboflow baseline, when the key is in `api/.env`.
 7. Pull request `API` into `main`; then the repository owner requires the `passed` check on `main`.
@@ -42,6 +42,7 @@
 7. **Problem log (P7):** the work log's "Problems found" tables cover it for now; restore `problem-log.md` from the tag only if the professor needs that file.
 8. **Drafts:** `CLAUDE.md` "How I work" and the `AGENTS.md` skill picks stay as they are.
 9. **Pull request into `main`:** after the real-weights tests, not before.
+10. **Black box (2026-12-13):** up to three models. A pipe counts when at least 2 of 3 find it (not an average of the counts). When a fourth arrives, the weakest in the entry test leaves, not the oldest. Build it after the labels are fixed and a third model exists; untested until then. The operator always confirms.
 
 ## Open items
 | Item | Needed from |
