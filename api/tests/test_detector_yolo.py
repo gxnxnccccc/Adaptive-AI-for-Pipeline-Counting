@@ -259,6 +259,49 @@ def test_api_starts_in_mock_mode(repo):
         assert c.get("/health").json()["detector"] == "mock"
 
 
+def test_startup_loads_the_model_and_health_reports_it(yolo, monkeypatch, repo):
+    monkeypatch.setattr(settings, "model_name", "yolo-test")
+    monkeypatch.setattr(detector, "_model_error", None)
+    model = yolo(FakeModel([[10, 20, 30, 40]]))
+    monkeypatch.setattr(detector, "_model", model)  # what the real _get_model() leaves behind
+    up = {"name": "yolo-test", "status": "up", "error": None, "conf": 0.45, "imgsz": 1280}
+    with TestClient(app, raise_server_exceptions=False) as c:
+        h = c.get("/health").json()
+        assert (h["status"], h["models_total"], h["models_up"], h["models"]) == ("ok", 1, 1, [up])
+
+        works = model.predict
+
+        def broken(img, **kw):
+            raise MemoryError("secret path C:/x")
+
+        model.predict = broken
+        assert c.post("/api/counts", files=[("images", ("a.png", _png(), "image/png"))]).status_code == 500
+        r = c.get("/health")
+        h = r.json()
+        assert (r.status_code, h["status"], h["models_total"], h["models_up"]) == (200, "degraded", 1, 0)
+        assert h["models"] == [{**up, "status": "down", "error": "MemoryError"}]
+        assert "secret" not in r.text
+
+        model.predict = works
+        assert _upload(c, _png())["images"][0]["count"] == 1
+        assert c.get("/health").json()["status"] == "ok"  # one good detection brings it back
+
+
+def test_startup_fails_on_a_broken_model_file(monkeypatch, tmp_path, repo):
+    weights = tmp_path / "broken.pt"
+    weights.write_bytes(b"not a model")
+
+    def broken_yolo(path):
+        raise ValueError("bad magic number")
+
+    monkeypatch.setitem(sys.modules, "ultralytics", types.SimpleNamespace(YOLO=broken_yolo))
+    monkeypatch.setattr(detector, "_model", None)
+    monkeypatch.setattr(settings, "detector", "yolo")
+    monkeypatch.setattr(settings, "model_path", weights)
+    with pytest.raises(ValueError, match="bad magic"), TestClient(app):
+        pass
+
+
 # --- through the API (tester): label in the response, never stored ---------------------------
 
 

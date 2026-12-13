@@ -3,7 +3,7 @@ from pydantic import ValidationError
 
 from app.config import API_DIR, Settings
 
-DETECTOR_ENV = ("DETECTOR", "MODEL_PATH", "DETECTOR_CONF", "DETECTOR_IMGSZ", "DETECTOR_MAX_DET")
+DETECTOR_ENV = ("DETECTOR", "MODEL_PATH", "MODEL_NAME", "DETECTOR_CONF", "DETECTOR_IMGSZ", "DETECTOR_MAX_DET")
 
 
 @pytest.fixture
@@ -28,6 +28,40 @@ def test_detector_from_env(clean_env):
     s = Settings(_env_file=None)
     assert s.detector == "yolo"
     assert s.model_path.name == "best.pt"
+
+
+def _slot(clean_env, tmp_path, text: str):
+    (tmp_path / "best.json").write_bytes(text.encode("utf-8"))
+    clean_env.setenv("DETECTOR", "yolo")
+    clean_env.setenv("MODEL_PATH", str(tmp_path / "best.pt"))
+
+
+def test_model_settings_file_is_used(clean_env, tmp_path):
+    _slot(clean_env, tmp_path, '\ufeff{"name": "yolo11s-1280", "conf": 0.3, "imgsz": 960}')  # with a Windows BOM
+    s = Settings(_env_file=None)
+    assert (s.model_name, s.detector_conf, s.detector_imgsz) == ("yolo11s-1280", 0.3, 960)
+
+
+def test_env_wins_over_the_model_settings_file(clean_env, tmp_path):
+    _slot(clean_env, tmp_path, '{"name": "a", "conf": 0.3, "imgsz": 960}')
+    clean_env.setenv("DETECTOR_CONF", "0.6")
+    s = Settings(_env_file=None)
+    assert (s.detector_conf, s.detector_imgsz) == (0.6, 960)
+
+
+def test_mock_ignores_the_model_settings_file(clean_env, tmp_path):
+    _slot(clean_env, tmp_path, "not json")
+    clean_env.setenv("DETECTOR", "mock")
+    assert Settings(_env_file=None).detector_conf == 0.45
+
+
+@pytest.mark.parametrize(
+    "text", ["not json", "[]", '{"name": "a", "imgsz": 960}', '{"name": "a", "conf": 30, "imgsz": 960}']
+)
+def test_bad_model_settings_file_rejected(clean_env, tmp_path, text):
+    _slot(clean_env, tmp_path, text)
+    with pytest.raises(ValidationError, match="best.json|detector_conf"):
+        Settings(_env_file=None)
 
 
 def test_invalid_detector_rejected(clean_env):

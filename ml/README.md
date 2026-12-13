@@ -31,4 +31,21 @@ Baseline: the same with `model=ml/pretrained/yolo11s.pt name=yolo11s-1280`.
 ml/.venv/Scripts/python ml/count_eval.py ml/runs/yolo26s-1280/weights/best.pt datasets/v9-prep valid
 ml/.venv/Scripts/python ml/count_eval.py ml/runs/yolo26s-1280/weights/best.pt datasets/v9-prep test --conf <best on valid>
 ```
-Choose the threshold on `valid`, report `test` once. The winner goes to `models/best.pt`, its threshold to `DETECTOR_CONF`.
+Choose the threshold on `valid`, report `test` once.
+
+## Put a model in the slot
+The API runs whatever is in `models/`: `best.pt` (weights) and `best.json` (its settings):
+```
+{"name": "yolo26s-1280", "conf": 0.45, "imgsz": 1280}
+```
+Don't copy files by hand. The entry test picks the threshold, compares with the current model on `valid`, and installs only a better one:
+```
+ml/.venv/Scripts/python ml/promote.py ml/runs/<run>/weights/best.pt datasets/v9-prep --name <run>
+```
+- `--dry-run` compares without installing. Not better: nothing changes, exit code 1.
+- The old pair is kept in `models/old/`. To go back, copy it over `best.pt` and `best.json`.
+- Restart the API afterwards; `GET /health` shows the model's name.
+- Ultralytics detection models only. Another framework needs its own function in `api/app/detector.py`.
+- The result is only as good as the labels. Version 10 has many missing ones (work log, 2026-12-13): fix them before choosing a model.
+
+Tests (no GPU, API environment is enough): `api/.venv/Scripts/python -m pytest ml -q`

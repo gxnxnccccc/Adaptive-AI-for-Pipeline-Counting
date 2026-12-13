@@ -6,6 +6,23 @@ from pydantic import BaseModel, Field, FiniteFloat, StringConstraints, field_val
 from app.repo import is_flagged
 
 
+class ModelStatus(BaseModel):
+    name: str  # from the model's settings file; "unknown" = no file
+    status: Literal["up", "down"]  # down = the last detection failed
+    error: str | None  # error type of that detection; details are in the API log
+    conf: float  # confidence threshold in use
+    imgsz: int
+
+
+class Health(BaseModel):
+    status: Literal["ok", "degraded"]  # degraded = at least one model is down
+    storage: Literal["supabase", "memory", "none"]
+    detector: Literal["mock", "yolo"]  # mock = stand-in for demos, counts are not from a real model
+    models_total: int  # real models in use; 0 with the mock
+    models_up: int
+    models: list[ModelStatus]
+
+
 class Pipe(BaseModel):
     box: list[int]  # TODO(contract): format/units still OPEN (mock: pixels, [x,y,w,h])
     confidence: float

@@ -1,6 +1,6 @@
 # API overview
 
-FastAPI backend for counting steel pipes in photos. Request and response shapes: [api-contract.md](../../docs/api-contract.md). Live docs: `http://localhost:8000/docs`.
+FastAPI backend for counting steel pipes in photos. For the full-stack team: [API guide](../../docs/api-guide.md). Details: [api-contract.md](../../docs/api-contract.md). Live docs: `http://localhost:8000/docs`.
 
 ## Flow
 ```
@@ -14,7 +14,7 @@ web / client ──> routes/counts.py, routes/stats.py ──> detector.py  (moc
 ## Endpoints
 | Method and path | What |
 |---|---|
-| `GET /health` | `status`, `storage` (`supabase` / `memory` / `none`), `detector` |
+| `GET /health` | `status`, `storage` (`supabase` / `memory` / `none`), `detector`, and the models in use with `up` / `down` |
 | `POST /api/counts` | Upload 1-10 photos, 15 MB each |
 | `GET /api/counts` | History: `status`, `q`, `limit`, `offset` |
 | `GET /api/counts/{id}/images` | Short-lived photo URLs |
@@ -36,8 +36,8 @@ Environment variables, or `api/.env` (copy `.env.example`). Defaults are in `app
 | `SIGNED_URL_SECONDS` | `600` | Photo URL lifetime |
 | `STORE_FORMAT`, `STORE_QUALITY` | `jpeg`, `80` | Re-encoding of stored photos |
 | `DETECTOR` | `mock` | `yolo` needs `MODEL_PATH` and `requirements-model.txt` |
-| `MODEL_PATH` | `models/best.pt` | YOLO weights (not in git) |
-| `DETECTOR_CONF`, `DETECTOR_IMGSZ`, `DETECTOR_MAX_DET` | `0.45`, `1280`, `2000` | YOLO tuning |
+| `MODEL_PATH` | `models/best.pt` | YOLO weights (not in git). Name, threshold and image size are read from the `.json` next to it |
+| `DETECTOR_CONF`, `DETECTOR_IMGSZ`, `DETECTOR_MAX_DET` | from `best.json`, else `0.45`, `1280`; `2000` | YOLO tuning. Set here, they win over the model's file |
 | `OPENCV_IO_MAX_IMAGE_PIXELS` | 100 MP in Docker | Read by OpenCV; must be set before the process starts |
 
 `.env.example` also lists `SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_JWKS_URL`; the API does not read them.
@@ -54,9 +54,9 @@ $env:DEMO_MEMORY="true"; $env:SUPABASE_URL="none"    # terminal 1: "none" overri
 ```
 The Supabase side writes real draft batches (operator `latency`); the script header shows how to delete them. With the mock detector an upload is dominated by detection (about 5 s per photo), so compare the two `GET` rows, or wait for YOLO.
 
-Real YOLO model, hosted on this PC for now: put the weights at `models/best.pt` in the repository root (gitignored), then
+Real YOLO model, hosted on this PC for now: put `best.pt` and its `best.json` in `models/` at the repository root (gitignored; [how to install a model](../../ml/README.md#put-a-model-in-the-slot)), then
 ```powershell
 docker build --build-arg YOLO=1 -t spds-yolo .
 docker run -p 127.0.0.1:8000:8000 -e DETECTOR=yolo -e MODEL_PATH=/models/best.pt -v ${PWD}/models:/models:ro spds-yolo
 ```
-`/health` then reports `"detector":"yolo"`. Without the file the container exits with "model file is missing". Without Docker: `pip install -r requirements-model.txt` in `api/.venv`, then `DETECTOR=yolo`.
+`/health` then lists the model as `up`. Without the file the container exits with "model file is missing". Without Docker: `pip install -r requirements-model.txt` in `api/.venv`, then `DETECTOR=yolo`.

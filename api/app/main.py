@@ -10,15 +10,16 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 
 from app.config import settings
-from app.detector import check_detector
+from app.detector import check_detector, models_status
 from app.repo import RepoUnavailable, storage_mode
 from app.routes.counts import router as counts_router
 from app.routes.stats import router as stats_router
+from app.schemas import Health
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    check_detector()  # DETECTOR=yolo without best.pt / ultralytics -> RuntimeError, API does not start
+    check_detector()  # DETECTOR=yolo: loads the model; missing or broken -> error, API does not start
     yield
 
 
@@ -47,9 +48,19 @@ def validation_error(request: Request, exc: RequestValidationError):
     return JSONResponse(status_code=422, content={"detail": jsonable_encoder(exc.errors(), custom_encoder=finite)})
 
 
-@app.get("/health")
+@app.get("/health", response_model=Health)
 def health():
-    return {"status": "ok", "storage": storage_mode(), "detector": settings.detector}
+    """Always 200 while the API runs; read `status`."""
+    models = models_status()
+    up = sum(m["status"] == "up" for m in models)
+    return Health(
+        status="ok" if up == len(models) else "degraded",
+        storage=storage_mode(),
+        detector=settings.detector,
+        models_total=len(models),
+        models_up=up,
+        models=models,
+    )
 
 
 # Bundle mode: if demo/site/ (the built web app) exists, this API serves it too, so one process = the whole app.

@@ -2,6 +2,8 @@
 
 Photograph a stack of steel pipes, get a count, correct it, and keep the record.
 
+Building a client? See the [API guide](docs/api-guide.md).
+
 The detector is the team's YOLO model when `models/best.pt` is present (gitignored). Without it the app uses an OpenCV circle finder as a stand-in (mock).
 
 | Folder | What |
@@ -9,7 +11,7 @@ The detector is the team's YOLO model when `models/best.pt` is present (gitignor
 | `api/` | FastAPI backend. API docs at `http://localhost:8000/docs` when running. See [api/README.md](api/README.md) |
 | `web/` | Web app (Vite, React, TypeScript, Tailwind): login, new detection, records, dashboard |
 | `demo/` | Launchers and the built web app. See [demo/README.md](demo/README.md) |
-| `docs/` | [API contract](docs/api-contract.md), [requirements](docs/requirements.md), [tech stack](docs/tech-stack.md), screen designs, source material |
+| `docs/` | [API guide](docs/api-guide.md), [API contract](docs/api-contract.md), [requirements](docs/requirements.md), [tech stack](docs/tech-stack.md), screen designs, source material |
 
 ## Run with Docker
 ```bash

@@ -3,7 +3,7 @@
 detect(image_bytes) -> {count, crop_box, pipes[{box, confidence, label?}], quality}
 settings.detector picks the implementation:
 - "mock" (default): OpenCV HoughCircles converted to boxes (tests, Docker).
-- "yolo": the team's Ultralytics model at settings.model_path, loaded lazily on first use.
+- "yolo": the team's Ultralytics model at settings.model_path, loaded at API startup.
 Both return the same shape. ultralytics is imported only inside the YOLO loader.
 """
 
@@ -140,6 +140,7 @@ def _detect_mock(image_bytes: bytes) -> dict:
 # --- YOLO (DETECTOR=yolo) ---------------------------------------------------
 
 _model = None  # loaded once by _get_model()
+_model_error: str | None = None  # type of the error in the last detection, None = it worked (models_status)
 # One shared Ultralytics model is not documented as thread-safe and sync routes run in a
 # threadpool: loading AND predict both happen under this lock (serialises inference).
 _lock = threading.Lock()
@@ -161,10 +162,34 @@ def _yolo_class():
 
 
 def check_detector() -> None:
-    """Called at API startup: DETECTOR=yolo without weights/ultralytics -> RuntimeError, API does not start.
+    """Called at API startup: loads the model, so a missing or broken one stops the API here, not at the first upload.
     Kept out of module import so DETECTOR=yolo in the shell cannot break pytest collection."""
     if settings.detector == "yolo":
-        _yolo_class()
+        if not settings.model_name:
+            log.warning(
+                "no settings file next to the model: using conf %s, imgsz %s, which may not fit it (ml/README.md)",
+                settings.detector_conf,
+                settings.detector_imgsz,
+            )
+        with _lock:
+            _get_model()
+
+
+def models_status() -> list[dict]:
+    """For /health: one entry per model in use (none with the mock). "down" = the last detection failed; the next
+    one that works sets it back to "up". Only the error type: /health is open and messages can hold paths."""
+    if settings.detector != "yolo":
+        return []
+    error = _model_error or (None if _model is not None else "NotLoaded")
+    return [
+        {
+            "name": settings.model_name or "unknown",
+            "status": "down" if error else "up",
+            "error": error,
+            "conf": settings.detector_conf,
+            "imgsz": settings.detector_imgsz,
+        }
+    ]
 
 
 def _get_model():
@@ -192,21 +217,27 @@ def _union_box(pipes: list[dict]) -> list[int] | None:
 
 
 def _detect_yolo(image_bytes: bytes) -> dict:
+    global _model_error
     img = _decode(image_bytes)  # bad bytes -> ValueError before the model is touched
     h, w = img.shape[:2]
     quality = {"brightness": _brightness(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY))}
 
     # Full-size image: Ultralytics letterboxes to imgsz and returns xyxy in THIS image's pixels.
-    # agnostic_nms: one pipe tagged as two classes is counted once. Inference errors are not caught.
+    # agnostic_nms: one pipe tagged as two classes is counted once. Inference errors are recorded and raised.
     with _lock:
-        results = _get_model().predict(
-            img,
-            conf=settings.detector_conf,
-            imgsz=settings.detector_imgsz,
-            max_det=settings.detector_max_det,
-            agnostic_nms=True,
-            verbose=False,
-        )
+        try:
+            results = _get_model().predict(
+                img,
+                conf=settings.detector_conf,
+                imgsz=settings.detector_imgsz,
+                max_det=settings.detector_max_det,
+                agnostic_nms=True,
+                verbose=False,
+            )
+        except Exception as e:
+            _model_error = type(e).__name__
+            raise
+        _model_error = None
 
     pipes = []
     raw = 0  # boxes predict returned, before the zero-size drop: max_det caps THIS number

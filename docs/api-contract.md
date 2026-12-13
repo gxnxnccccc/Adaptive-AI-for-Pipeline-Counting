@@ -1,6 +1,7 @@
 # API contract: count result (owners: ML = Game/Opor, backend = Hymn, web = Tang)
 
 Status: **DRAFT, proposed by Tang. Not confirmed by the ML team.**
+Building against the API? Start with the [API guide](api-guide.md).
 The web app only reads model output through `web/src/lib/detection.ts` (adapter). If the real format differs, change the adapter only.
 
 ## POST /api/counts (multipart: images[])
@@ -22,9 +23,18 @@ Response (proposed):
 ```
 
 ## Implemented (mock detector), 2026-11-04
-**Demo storage (2026-11-10):** with `DEMO_MEMORY=true` and no Supabase keys, the API keeps everything in one in-memory repo (single worker, lost on restart) instead of returning 503. `GET /health` returns `{"status":"ok","storage":"supabase"|"memory"|"none"}`.
+**Demo storage (2026-11-10):** with `DEMO_MEMORY=true` and no Supabase keys, the API keeps everything in one in-memory repo (single worker, lost on restart) instead of returning 503. `GET /health` reports `storage` as `supabase`, `memory` or `none`.
 
 Storage = Supabase through `api/app/repo.py`. If `SUPABASE_URL` / `SUPABASE_SECRET_KEY` are missing or a placeholder, every endpoint below returns **503** `{"detail": "database not configured: ..."}` (`/health` still works). DB errors also return 503 `{"detail": "database error: <reason>"}`.
+
+### GET /health (2026-12-13)
+```json
+{ "status": "ok", "storage": "memory", "detector": "yolo", "models_total": 1, "models_up": 1,
+  "models": [ { "name": "yolo26s-1280", "status": "up", "error": null, "conf": 0.45, "imgsz": 1280 } ] }
+```
+- Always HTTP 200 while the API runs. `status` is `degraded` when any model is down. The earlier fields (`status`, `storage`, `detector`) keep their names.
+- `models`: one entry per model in use, empty with the mock. `down` = its last detection raised an error (`error` = the error type only, no message); the next detection that works sets it back to `up`.
+- `name`, `conf`, `imgsz` come from the model's settings file `best.json`. Without the file: `name` is `unknown` and the API's defaults apply.
 
 ### POST /api/counts (multipart)
 Form fields: `images[]` (1-10 files, 15 MB each), `operator_id` (optional, max 64 chars, default `"unknown"`).
@@ -120,7 +130,7 @@ Dashboard charts. `days` 1-31 (default 7), else 422. Same 503 as other endpoints
 | Field | Status | Question for ML team |
 |---|---|---|
 | box format | implemented (YOLO adapter, 2026-12-12) | `[x, y, w, h]` in pixels of the uploaded image, top-left origin, integers |
-| confidence | implemented | 0-1, rounded to 2 decimals. Threshold `DETECTOR_CONF` = 0.45: lowest counting error on the valid split (YOLO26s, 2026-12-12) |
+| confidence | implemented | 0-1, rounded to 2 decimals. The threshold belongs to the model (`best.json`, see `GET /health`); 0.45 for YOLO26s, the lowest counting error on the valid split |
 | crop_box | implemented | computed by the API: the union of all pipe boxes (`null` with no pipes) |
 | circles vs boxes | implemented | boxes |
 | label | implemented, optional | model class name: `c-shape pipe`, `circular pipe`, `no hole pipe`, `rectangular pipe`. Every class is counted. The mock sends none |

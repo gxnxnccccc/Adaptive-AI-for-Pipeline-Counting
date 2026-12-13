@@ -1,7 +1,8 @@
+import json
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 API_DIR = Path(__file__).resolve().parents[1]  # api/
@@ -26,8 +27,10 @@ class Settings(BaseSettings):
     # Detector: set by the launcher env, never in api/.env (pytest reads that file too).
     detector: Literal["mock", "yolo"] = "mock"  # DETECTOR: mock (OpenCV, default) or yolo (needs best.pt + ultralytics)
     model_path: Path = (API_DIR / ".." / "models" / "best.pt").resolve()  # MODEL_PATH: YOLO weights (gitignored)
-    # DETECTOR_CONF: YOLO confidence cut-off 0-1. 0.25 = Ultralytics default, provisional, Tang 2026-12-10
-    # (0.95 gave count 0 on real photos); final value from YOLO Task 4.
+    # name, conf and imgsz come from the model's settings file (best.pt -> best.json, written by ml/promote.py);
+    # an environment variable wins over the file, the defaults below apply when there is no file.
+    model_name: str = ""  # MODEL_NAME: shown in /health; "" = no settings file
+    # DETECTOR_CONF: YOLO confidence cut-off 0-1.
     detector_conf: float = Field(0.45, ge=0, le=1)  # lowest counting error on valid, YOLO26s run 2026-12-12 (ml/count_eval.py)
     # DETECTOR_IMGSZ: YOLO inference size, multiple of 32. 1280 (Tang 2026-12-11, model trained at 640): on the
     # 5 samples 640 found ~200 fewer boxes on the biggest load (538 vs 746) with lower conf; at 1280 v8 and v6
@@ -35,6 +38,21 @@ class Settings(BaseSettings):
     # end-to-end (1108x1477 / 3060x4080 photos) vs ~0.09 s predict-only at 640.
     detector_imgsz: int = Field(1280, ge=320, le=2048)
     detector_max_det: int = 2000  # DETECTOR_MAX_DET: max boxes per image; the dataset has photos with ~1,560 pipes
+
+    @model_validator(mode="before")
+    @classmethod
+    def _model_settings_file(cls, data: dict) -> dict:
+        if data.get("detector") != "yolo":
+            return data
+        file = Path(data.get("model_path") or cls.model_fields["model_path"].default).with_suffix(".json")
+        if not file.is_file():
+            return data  # check_detector() logs the warning
+        try:
+            meta = json.loads(file.read_text(encoding="utf-8-sig"))  # -sig: Windows editors add a BOM
+            own = {"model_name": meta["name"], "detector_conf": meta["conf"], "detector_imgsz": meta["imgsz"]}
+        except (ValueError, KeyError, TypeError) as e:
+            raise ValueError(f"{file}: needs JSON with name, conf and imgsz ({type(e).__name__}: {e})") from e
+        return {**own, **data}
 
     @field_validator("detector_imgsz")
     @classmethod

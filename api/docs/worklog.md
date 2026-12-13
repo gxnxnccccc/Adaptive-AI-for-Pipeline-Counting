@@ -9,9 +9,18 @@ Newest first. Done with Claude Code.
 - **Real model checked:** API, YOLO Docker image and a direct model call give the same count on 8 test photos. API 486 tests (1 skipped, no sample photo), demo 121, web 246, ruff, web lint and build pass.
 - **Latency (CPU, 3 photos per upload, p50):** YOLO26s 1.24 s, YOLO11s 1.61 s, Docker (YOLO26s) 1.26 s.
 
+- **Hybrid check (valid, 193 photos):** merging both models' boxes hardly changes the count (MAE 28.6 against 28.8 for YOLO11s alone). Flagging photos by low confidence or disagreement works better: about 32% of photos hold 68% of the counts that are off by more than 5%. YOLO11s's own confidence alone reaches 65%. Re-measure once the labels are fixed.
+- **Label check:** 268 of 989 photos look wrong (test 32, valid 62, train 174), about 14,500 likely missing labels. List and pictures in `datasets/label-check/` (not in git).
+- **Model slot:** `best.json` next to `best.pt` holds the model's name, threshold and image size; the API reads it, environment variables still win. The model now loads at startup, so a broken file stops the API there.
+- **Entry test:** `ml/promote.py` installs a model only if it beats the current one on valid. Dry run on YOLO11s: rejected (30.89 against 29.21).
+- **`/health`:** lists the models in use with `up` / `down`, and `degraded` when one is down.
+- **Docs:** [API guide](../../docs/api-guide.md) for the full-stack team, with examples captured from the running API.
+- **Checked:** API 495 tests (1 skipped), entry test 5, demo 121, ruff; real model locally and in the YOLO Docker image (8 photos, same counts as the model alone).
+
 ### Problems found (for the report)
 | Problem | Cause | What happened |
 |---|---|---|
+| 14 photos have exactly 300 labels | Probably auto-labelled with YOLO's default limit of 300 boxes | Part of the label check list |
 | `IMG_20250114_155532` (test): model +545 | Label gap: four small-pipe bundles only partly labelled | Fix in Roboflow, then re-score |
 | `DO25110257_3_Pittawat` (valid): 47 labels, about 480 pipes counted by YOLO11s | Label gap: most of the load is unlabelled | Changes which model wins on valid |
 | `IMG_20250205_094527` (test): YOLO26s -483 | Model failure on grey pipe ends with tape crosses | YOLO11s counts it within 3 |

@@ -1,9 +1,11 @@
 # Handoff (2026-12-13)
 
 ## State
-- Branch `API`, with `main` merged in (`2047933`, pushed, CI green). Docs commit after it is local until pushed.
-- API 486 tests (1 skipped), demo 121, web 246 pass. `DETECTOR_CONF` 0.45, `DETECTOR_IMGSZ` 1280, `DETECTOR_MAX_DET` 2000.
-- `models/best.pt` is YOLO26s (git-ignored). Tested through the API and the YOLO Docker image: same counts as the model alone.
+- Branch `API`, with `main` merged in. Pushed up to `2047933` (CI green); later commits are local until pushed.
+- API 495 tests (1 skipped), entry test 5, demo 121 pass.
+- **Model slot:** `models/best.pt` + `models/best.json` (git-ignored), now YOLO26s at 0.45. New models go in through `ml/promote.py` ([how](../../ml/README.md#put-a-model-in-the-slot)). `/health` lists models as up or down.
+- **Full-stack team:** [API guide](../../docs/api-guide.md).
+- The model is tested through the API and the YOLO Docker image: same counts as the model alone.
 - Never run against a real Supabase project.
 
 ## Training (`ml/`, details in [ml/README.md](../../ml/README.md))
@@ -20,12 +22,14 @@
 - `ml/roboflow_baseline.py` still never run (no key in `api/.env`). By filename, 21 of the 133 test photos were in the v8 training set.
 
 ## Next steps
-1. Decide the model: YOLO26s (rule: lower MAE on valid as labelled) or YOLO11s (better once the label gap is set aside).
-2. Fix labels in Roboflow (`IMG_20250114_155532`, `DO25110257_3_Pittawat`, then look for more), re-export, re-score both.
-3. Real unstretched photos in `samples/` through the API: does the count hold?
-4. Roboflow baseline, when the key is in `api/.env`.
-5. Pull request `API` into `main`; branch protection requiring CI.
-6. Tell Tang the threshold is 0.45, not 0.25.
+1. Me: fix labels in Roboflow from `datasets/label-check/suspicious.csv` (268 photos; the 54 with 50+ missing labels first).
+2. Re-export, run both models through `ml/promote.py`, retrain if needed. Don't choose a model before that: the scores are too close for these labels.
+3. Per-photo checks ("needs review") with limits set on the fixed labels. Design and open questions: [whiteboard](https://claude.ai/artifact/Lk3k64Yyk8mphXTZBMaysD).
+4. Migration to store the model name per batch and the type per pipe, if agreed.
+5. Real unstretched photos in `samples/` through the API: does the count hold?
+6. Roboflow baseline, when the key is in `api/.env`.
+7. Pull request `API` into `main`; branch protection requiring CI.
+8. Tell Tang: the threshold now lives in `best.json`; the v8 model needs its own (`conf` 0.25).
 
 ## Decisions (2026-12-12)
 1. **Push / CI:** pushing is allowed when I say so. Goal: CI/CD for the whole project, `main` included. CI already checks api, web, demo, docker, secrets and lints `ml/`; branches get it once they contain `main` after the merge.
