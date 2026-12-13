@@ -38,22 +38,6 @@
 8. **Drafts:** `CLAUDE.md` "How I work" and the `AGENTS.md` skill picks stay as they are.
 9. **Pull request into `main`:** after the real-weights tests, not before.
 
-## Ask first in the next session
-1. Push the local commits (`bd08e12` and the handoff commit) to `API`?
-2. Is the Roboflow key rotated and the new one in `api/.env` as `ROBOFLOW_API_KEY`? (Never in chat.) Run the baseline?
-3. Where are real, unstretched yard photos for the aspect-ratio check (`samples/`?), and how many have a known count?
-4. Should `c-shape pipe` and `no hole pipe` count in the total? (Assumed yes: the API counts every box.)
-5. Trial 2: YOLO11s as planned, or first fix the two worst photos' labels in Roboflow if they turn out to be label gaps?
-
-## Next steps
-1. Look at the two worst test photos (predictions drawn on them): label gaps or model failure?
-2. Trial 2: YOLO11s, same command with `model=ml/pretrained/yolo11s.pt name=yolo11s-1280`; compare by `ml/count_eval.py` (threshold on valid, test once). Larger models (`m`) only if clearly better and they fit in 6 GB.
-3. API with the real model: `DETECTOR=yolo` locally and the Docker YOLO image (`--build-arg YOLO=1`, weights mounted); latency with `api/scripts/latency.py` (memory instance). Fill "speed" in the contract.
-4. Real unstretched photos through the API: does the count hold? If not, re-export with "Fit within".
-5. Roboflow baseline run, if the key is ready.
-6. Pull request `API` into `main`; ask the repository owner (`gxnxnccccc`, I may have the rights) for branch protection requiring CI.
-7. Later: deploy job for the company server, authentication before customer access, AGPL answer.
-
 ## Open items
 | Item | Needed from |
 |---|---|
