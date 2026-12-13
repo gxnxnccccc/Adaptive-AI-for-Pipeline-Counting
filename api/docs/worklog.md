@@ -16,6 +16,8 @@ Newest first. Done with Claude Code.
 - **`/health`:** lists the models in use with `up` / `down`, and `degraded` when one is down.
 - **Docs:** [API guide](../../docs/api-guide.md) for the full-stack team, with examples captured from the running API.
 - **Checked:** API 495 tests (1 skipped), entry test 5, demo 121, ruff; real model locally and in the YOLO Docker image (8 photos, same counts as the model alone).
+- **Pushed** with tag `api-2026-12-13`; all seven CI checks passed.
+- **Improvement review:** [docs/FUTURE-IMPROVEMENTS.md](../../docs/FUTURE-IMPROVEMENTS.md). New findings: the app shows "online" with the mock detector, 16 of 59 badly counted photos have no highlight, one model error loses the whole upload, the worst 10 photos hold 65% of the counting error.
 - **CI/CD for every team:** separate `ml` job (also builds the real-model image), new `contract` job (the web's API types must match the API), one `passed` check for branch protection, code owners, pull request template. Guide moved to [docs/ci-cd.md](../../docs/ci-cd.md). Regenerated `web/src/lib/api-types.ts` (full-stack team's file): it was already missing `label`.
 
 ### Problems found (for the report)

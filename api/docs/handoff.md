@@ -1,7 +1,15 @@
 # Handoff (2026-12-13)
 
+## Read first
+1. This file: state, next steps, decisions.
+2. [Future improvements](../../docs/FUTURE-IMPROVEMENTS.md): what to improve, with evidence, team and order (codes A1 to D6).
+3. [api/CLAUDE.md](../CLAUDE.md): working rules and commands.
+
+When the task needs it: [API contract](../../docs/api-contract.md) and [API guide](../../docs/api-guide.md) (fields), [ml/README.md](../../ml/README.md) (training, entry test), [CI/CD](../../docs/ci-cd.md), [security review](security-review.md), [work log](worklog.md) (history).
+
 ## State
-- Branch `API`, with `main` merged in. Pushed up to `d531c66`, tag `api-2026-12-13` (CI green); later commits are local until pushed.
+- Branch `API`, with `main` merged in. Pushed up to `d531c66`, tag `api-2026-12-13` (CI green). Later commits are docs only and local until I say push.
+- Not merged into `main` yet. `main` still has the old `Tang/` folders.
 - API 495 tests (1 skipped), entry test 5, demo 121 pass.
 - **Model slot:** `models/best.pt` + `models/best.json` (git-ignored), now YOLO26s at 0.45. New models go in through `ml/promote.py` ([how](../../ml/README.md#put-a-model-in-the-slot)). `/health` lists models as up or down.
 - **Full-stack team:** [API guide](../../docs/api-guide.md).
@@ -23,18 +31,31 @@
 - `ml/roboflow_baseline.py` still never run (no key in `api/.env`). By filename, 21 of the 133 test photos were in the v8 training set.
 
 ## Next steps
-All improvements with evidence, owner and order: **[docs/FUTURE-IMPROVEMENTS.md](../../docs/FUTURE-IMPROVEMENTS.md)**.
+Codes are from [Future improvements](../../docs/FUTURE-IMPROVEMENTS.md).
 
-1. Me: fix labels in Roboflow from `datasets/label-check/suspicious.csv` (268 photos; the 54 with 50+ missing labels first).
-2. Re-export, run both models through `ml/promote.py`, retrain if needed. Don't choose a model before that: the scores are too close for these labels.
-3. Per-photo checks ("needs review") with limits set on the fixed labels. Design and open questions: [whiteboard](https://claude.ai/artifact/Lk3k64Yyk8mphXTZBMaysD).
-4. Migration to store each model's count per photo and the type per pipe: agreed, SQL in the [contract](../../docs/api-contract.md#planned-migration-model-counts-and-pipe-type-not-applied). Build it on its own branch; apply it to Supabase first, then merge the code.
-5. Real unstretched photos in `samples/` through the API: does the count hold?
-6. Roboflow baseline, when the key is in `api/.env`.
-7. Pull request `API` into `main`; then the repository owner requires the `passed` check on `main`.
-8. Tell Tang: the threshold now lives in `best.json`; the v8 model needs its own (`conf` 0.25).
+**Mine**
+1. Open the [pull request](https://github.com/gxnxnccccc/Adaptive-AI-for-Pipeline-Counting/compare/main...API) into `main`; tell everyone that `Tang/...` has moved. The repository owner then requires the `passed` check.
+2. Copy the weights and `datasets/label-check/` off this PC (B1).
+3. Fix the labels in Roboflow from `datasets/label-check/suspicious.csv` (268 photos; the 54 with 50+ missing labels first).
+4. Put 10 or more counted, unstretched phone photos in `samples/` (B3).
+5. Tell Tang: the threshold now lives in `best.json`; the v8 model needs its own (`conf` 0.25).
 
-## Decisions (2026-12-12)
+**Claude can start now (nothing above blocks it)**
+1. C1: a model error on one photo must not lose the whole upload. API shape stays the same; update the contract and the guide.
+2. B4 and B5: fairer entry test, and photos of one delivery kept in one split. B5 changes the splits, so old and new scores can't be compared; do it together with the re-export.
+3. D2 and D4: always remove GPS from stored photos, pin `torch` in the Dockerfile.
+4. C2: model counts and pipe type. Own branch; the [SQL](../../docs/api-contract.md#planned-migration-model-counts-and-pipe-type-not-applied) goes to Supabase before the code is merged.
+
+**After the labels are fixed**
+1. Re-export, run both models through `ml/promote.py`, retrain if needed. Don't choose a model before that.
+2. A2: "needs review" per photo, limits set on the fixed labels.
+3. Three-model voting, once a third model exists (decision 10).
+
+**Questions still open**
+- Can one delivery have several photos of the same stack? Today they are counted twice (C3).
+- Push the docs commits made after the tag?
+
+## Decisions
 1. **Push / CI:** pushing is allowed when I say so. Goal: CI/CD for the whole project, `main` included. Branches get the checks once they contain `main` after the merge.
 2. **Model:** trained locally (I am on the ML team, AI engineer), not the hosted Roboflow workflow. The Roboflow snippet became a baseline.
 3. **Supabase keys:** none. Latency on the memory instance only.
@@ -43,7 +64,7 @@ All improvements with evidence, owner and order: **[docs/FUTURE-IMPROVEMENTS.md]
 6. **AGPL:** still open. A model trained with Ultralytics stays AGPL-3.0; the fallback if the company refuses is RF-DETR (Apache-2.0), which needs a `detector.py` change.
 7. **Problem log (P7):** the work log's "Problems found" tables cover it for now; restore `problem-log.md` from the tag only if the professor needs that file.
 8. **Drafts:** `CLAUDE.md` "How I work" and the `AGENTS.md` skill picks stay as they are.
-9. **Pull request into `main`:** after the real-weights tests, not before.
+9. **Pull request into `main`:** after the real-weights tests, not before. Those are done; the pull request can be opened.
 10. **Black box (2026-12-13):** up to three models. A pipe counts when at least 2 of 3 find it (not an average of the counts). When a fourth arrives, the weakest in the entry test leaves, not the oldest. Build it after the labels are fixed and a third model exists; untested until then. The operator always confirms.
 
 ## Open items
