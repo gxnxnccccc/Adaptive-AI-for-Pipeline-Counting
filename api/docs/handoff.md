@@ -1,7 +1,7 @@
 # Handoff (2026-12-13)
 
 ## State
-- Branch `API`, with `main` merged in. Pushed up to `56d1dd9` (CI green); later commits are local until pushed.
+- Branch `API`, with `main` merged in. Pushed up to `d531c66`, tag `api-2026-12-13` (CI green); later commits are local until pushed.
 - API 495 tests (1 skipped), entry test 5, demo 121 pass.
 - **Model slot:** `models/best.pt` + `models/best.json` (git-ignored), now YOLO26s at 0.45. New models go in through `ml/promote.py` ([how](../../ml/README.md#put-a-model-in-the-slot)). `/health` lists models as up or down.
 - **Full-stack team:** [API guide](../../docs/api-guide.md).
@@ -23,6 +23,8 @@
 - `ml/roboflow_baseline.py` still never run (no key in `api/.env`). By filename, 21 of the 133 test photos were in the v8 training set.
 
 ## Next steps
+All improvements with evidence, owner and order: **[docs/FUTURE-IMPROVEMENTS.md](../../docs/FUTURE-IMPROVEMENTS.md)**.
+
 1. Me: fix labels in Roboflow from `datasets/label-check/suspicious.csv` (268 photos; the 54 with 50+ missing labels first).
 2. Re-export, run both models through `ml/promote.py`, retrain if needed. Don't choose a model before that: the scores are too close for these labels.
 3. Per-photo checks ("needs review") with limits set on the fixed labels. Design and open questions: [whiteboard](https://claude.ai/artifact/Lk3k64Yyk8mphXTZBMaysD).
