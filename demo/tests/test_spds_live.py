@@ -9,6 +9,8 @@ from __future__ import annotations
 import importlib
 import io
 import json
+import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -388,14 +390,42 @@ def test_detector_env_pip_failed_falls_back_to_mock():
 @pytest.mark.parametrize("deps_ok", [False, True])
 def test_detector_env_respects_user_override(user, has_model, deps_ok):
     env, line = spds_live.detector_env({"DETECTOR": user}, has_model, deps_ok, Path("C:/x/models/best.pt"))
-    # the user's DETECTOR (and MODEL_PATH, if any) pass through untouched; yolo still goes offline
-    assert env == ({"YOLO_OFFLINE": "1"} if user == "yolo" else {})
+    # the user's choice is kept (passed on normalised); MODEL_PATH, if any, passes through; yolo still goes offline
+    assert env == ({"DETECTOR": "yolo", "YOLO_OFFLINE": "1"} if user == "yolo" else {"DETECTOR": "mock"})
     assert line.startswith(f"detector={user} ") and "your environment" in line
 
 
 def test_detector_env_user_yolo_and_user_offline_adds_nothing():
     env, _ = spds_live.detector_env({"DETECTOR": "yolo", "YOLO_OFFLINE": "0"}, True, True, Path("C:/x/best.pt"))
-    assert env == {}
+    assert env == {"DETECTOR": "yolo"}
+
+
+# ---- launcher note 2: DETECTOR normalised once (strip + lower; blank = not set) ----
+
+
+@pytest.mark.parametrize(
+    ("env", "expected"),
+    [({}, ""), ({"DETECTOR": ""}, ""), ({"DETECTOR": "   "}, ""), ({"DETECTOR": "yolo"}, "yolo"),
+     ({"DETECTOR": "YOLO"}, "yolo"), ({"DETECTOR": " Yolo\t"}, "yolo"), ({"DETECTOR": "MOCK "}, "mock")],
+)
+def test_user_detector_normalises(env, expected):
+    assert spds_live.user_detector(env) == expected
+
+
+@pytest.mark.parametrize("raw", ["YOLO", " yolo ", "Yolo"])
+def test_detector_env_uppercase_user_yolo_is_yolo(raw):
+    env, line = spds_live.detector_env({"DETECTOR": raw}, True, True, Path("C:/x/models/best.pt"))
+    assert env == {"DETECTOR": "yolo", "YOLO_OFFLINE": "1"}  # API gets "yolo": its Literal is case-sensitive
+    assert line.startswith("detector=yolo ") and "your environment" in line
+
+
+@pytest.mark.parametrize("raw", ["", "  "])
+def test_detector_env_blank_is_not_set(raw):
+    # blank = not set: the launcher decides, exactly as with no DETECTOR at all
+    assert spds_live.detector_env({"DETECTOR": raw}, True, True, Path("C:/x/best.pt")) == \
+        spds_live.detector_env({}, True, True, Path("C:/x/best.pt"))
+    assert spds_live.detector_env({"DETECTOR": raw}, False, True, Path("C:/x/best.pt")) == \
+        ({}, "detector=mock (no models/best.pt)")
 
 
 def test_detector_env_mock_never_sets_offline():
@@ -499,7 +529,157 @@ def test_setup_detector_user_mock_skips_pip(model_files, monkeypatch):
     calls = _record_pip(monkeypatch)
     env, line = spds_live.setup_detector({"DETECTOR": "mock"})
     assert calls == []
-    assert env == {} and line.startswith("detector=mock ") and "your environment" in line
+    assert env == {"DETECTOR": "mock"} and line.startswith("detector=mock ") and "your environment" in line
+
+
+def _model_present(model_files):
+    model_files["model"].parent.mkdir()
+    model_files["model"].write_bytes(b"x")
+
+
+@pytest.mark.parametrize("raw", ["", " ", "YOLO", "Yolo "])
+def test_setup_detector_blank_or_uppercase_runs_model_pip(model_files, monkeypatch, raw):
+    """note 2: the pip check uses the same normalised value as detector_env."""
+    _model_present(model_files)
+    calls = _record_pip(monkeypatch, returncode=0)
+    env, _ = spds_live.setup_detector({"DETECTOR": raw})
+    assert len(calls) == 1
+    assert env["DETECTOR"] == "yolo"
+
+
+def test_setup_detector_uppercase_mock_skips_pip(model_files, monkeypatch):
+    _model_present(model_files)
+    calls = _record_pip(monkeypatch)
+    env, _ = spds_live.setup_detector({"DETECTOR": " MOCK"})
+    assert calls == []
+    assert env == {"DETECTOR": "mock"}
+
+
+@pytest.mark.parametrize("raw", ["yolo", "YOLO"])
+def test_setup_detector_user_yolo_pip_failure_keeps_yolo_and_says_so(model_files, monkeypatch, capsys, raw):
+    """note 1: message and behaviour agree. The user's explicit yolo is kept (no silent MOCK); the warning says
+    the API will likely fail to start (ultralytics missing), which the fast startup-error path then shows."""
+    _model_present(model_files)
+    _record_pip(monkeypatch, returncode=1)
+    env, line = spds_live.setup_detector({"DETECTOR": raw})
+    out = capsys.readouterr().out
+    assert env == {"DETECTOR": "yolo", "YOLO_OFFLINE": "1"}
+    assert line.startswith("detector=yolo ")
+    assert "WARNING" in out and "FAILED" in out
+    assert "MOCK" not in out  # it does NOT start with mock
+    assert "DETECTOR=yolo" in out and "ultralytics" in out and "fail to start" in out
+    assert len([ln for ln in out.splitlines() if ln.strip()]) >= 4
+    assert "model" not in json.loads(model_files["stamps"].read_text())
+
+
+# ---- launcher note 3: api/model install stamps belong to one venv ----
+
+
+def test_venv_stamps_same_venv_unchanged():
+    stamps = {"web": "w", "api": "a", "model": "m", "venv": "123"}
+    assert spds_live.venv_stamps(dict(stamps), "123") == stamps
+
+
+@pytest.mark.parametrize("old", [{"venv": "123"}, {}])  # recreated venv / stamp file from before this check
+def test_venv_stamps_other_venv_drops_api_and_model(old):
+    stamps = {"web": "w", "api": "a", "model": "m", **old}
+    assert spds_live.venv_stamps(stamps, "456") == {"web": "w", "venv": "456"}
+
+
+def test_venv_stamps_does_not_mutate_input():
+    stamps = {"web": "w", "api": "a", "venv": "1"}
+    spds_live.venv_stamps(stamps, "2")
+    assert stamps == {"web": "w", "api": "a", "venv": "1"}
+
+
+def test_venv_id_changes_when_venv_is_recreated(tmp_path, monkeypatch):
+    venv = tmp_path / ".venv"
+    monkeypatch.setattr(spds_live, "VENV", venv)
+    assert spds_live.venv_id() == ""  # no venv yet
+    venv.mkdir()
+    (venv / "pyvenv.cfg").write_text("home = C:\\Python312\n")
+    first = spds_live.venv_id()
+    assert first and first == spds_live.venv_id()  # stable while the venv stays
+    shutil.rmtree(venv)
+    venv.mkdir()
+    cfg = venv / "pyvenv.cfg"
+    cfg.write_text("home = C:\\Python312\n")
+    st = cfg.stat()  # a recreated venv has a newer pyvenv.cfg; force it (a fast test can stay in one mtime tick)
+    os.utime(cfg, ns=(st.st_atime_ns, int(first) + 5_000_000_000))
+    assert spds_live.venv_id() not in ("", first)
+
+
+@pytest.fixture
+def deps_files(tmp_path, monkeypatch):
+    """install_deps with web up to date, an existing venv, and pip/npm recorded instead of run."""
+    web, api = tmp_path / "web", tmp_path / "api"
+    venv = api / ".venv"
+    (web / "node_modules").mkdir(parents=True)
+    (web / "package-lock.json").write_text("{}")
+    (venv / "Scripts").mkdir(parents=True)
+    (venv / "Scripts" / "python.exe").write_bytes(b"")
+    (venv / "pyvenv.cfg").write_text("home = x\n")
+    (api / "requirements.txt").write_text("fastapi\n")
+    stamps = tmp_path / ".live-stamps.json"
+    monkeypatch.setattr(spds_live, "WEB", web)
+    monkeypatch.setattr(spds_live, "API", api)
+    monkeypatch.setattr(spds_live, "VENV", venv)
+    monkeypatch.setattr(spds_live, "STAMPS", stamps)
+    monkeypatch.setattr(spds_live, "venv_python", lambda: venv / "Scripts" / "python.exe")
+    monkeypatch.setattr(spds_live, "find", lambda *names: "npm")
+    calls: list = []
+    monkeypatch.setattr(spds_live, "run", lambda cmd, cwd, check=True: calls.append(cmd))
+    return {"web": web, "api": api, "venv": venv, "stamps": stamps, "calls": calls}
+
+
+def test_install_deps_same_venv_no_pip(deps_files):
+    f = deps_files
+    f["stamps"].write_text(json.dumps({
+        "web": spds_live.file_hash(f["web"] / "package-lock.json"),
+        "api": spds_live.file_hash(f["api"] / "requirements.txt"),
+        "model": "m", "venv": spds_live.venv_id()}))
+    spds_live.install_deps()
+    assert f["calls"] == []
+    assert json.loads(f["stamps"].read_text())["model"] == "m"
+
+
+def test_install_deps_recreated_venv_reinstalls(deps_files):
+    """note 3: same requirements.txt, but the venv was deleted and made again -> pip runs, model stamp dropped."""
+    f = deps_files
+    req = spds_live.file_hash(f["api"] / "requirements.txt")
+    f["stamps"].write_text(json.dumps({
+        "web": spds_live.file_hash(f["web"] / "package-lock.json"),
+        "api": req, "model": "m", "venv": "an-old-venv"}))
+    spds_live.install_deps()
+    assert len(f["calls"]) == 1 and f["calls"][0][1:] == ["-m", "pip", "install", "-q", "-r", "requirements.txt"]
+    stamps = json.loads(f["stamps"].read_text())
+    assert stamps["api"] == req and stamps["venv"] == spds_live.venv_id()
+    assert "model" not in stamps  # install_model_deps (runs after this) installs the model packages again
+    f["calls"].clear()
+    spds_live.install_deps()  # next start: nothing to do
+    assert f["calls"] == []
+
+
+def test_install_deps_first_run_stamps_the_new_venv(deps_files, monkeypatch):
+    """Venv made in this run: the stamp holds the NEW venv's id, so the next start does not reinstall."""
+    f = deps_files
+    shutil.rmtree(f["venv"])
+    f["stamps"].write_text(json.dumps({"web": spds_live.file_hash(f["web"] / "package-lock.json")}))
+
+    def fake_run(cmd, cwd, check=True):
+        f["calls"].append(cmd)
+        if cmd[1:3] == ["-m", "venv"]:
+            (f["venv"] / "Scripts").mkdir(parents=True)
+            (f["venv"] / "Scripts" / "python.exe").write_bytes(b"")
+            (f["venv"] / "pyvenv.cfg").write_text("home = x\n")
+
+    monkeypatch.setattr(spds_live, "run", fake_run)
+    spds_live.install_deps()
+    assert [c[1:3] for c in f["calls"]] == [["-m", "venv"], ["-m", "pip"]]
+    assert json.loads(f["stamps"].read_text())["venv"] == spds_live.venv_id() != ""
+    f["calls"].clear()
+    spds_live.install_deps()
+    assert f["calls"] == []
 
 
 # ---- fast failure: API startup error seen in its output ----
@@ -607,7 +787,7 @@ class _FakeProcKw(_FakeProc):
         self.stdout = io.StringIO("")
 
 
-def _main_common(monkeypatch, det, wait_api_result=None):
+def _main_common(monkeypatch, det, wait_api_result=None, env_detector=None, web_ok=True):
     started: list = []
     waited: dict = {}
     opened: list = []
@@ -616,7 +796,7 @@ def _main_common(monkeypatch, det, wait_api_result=None):
     monkeypatch.setattr(spds_live, "install_deps", lambda: "npm")
     monkeypatch.setattr(spds_live, "setup_detector", lambda env: det)
     monkeypatch.setattr(spds_live, "free_port", lambda start: start + 7)
-    monkeypatch.setattr(spds_live, "wait_for", lambda url, seconds=90: True)
+    monkeypatch.setattr(spds_live, "wait_for", lambda url, seconds=90: web_ok)
 
     def fake_wait_api(url, seconds, proc, lines):
         waited.update(url=url, seconds=seconds)
@@ -626,7 +806,10 @@ def _main_common(monkeypatch, det, wait_api_result=None):
     monkeypatch.setattr(spds_live.webbrowser, "open", lambda url: opened.append(url))
     monkeypatch.setattr(spds_live.subprocess, "Popen", lambda cmd, **kw: started.append(_FakeProcKw(cmd, **kw))
                         or started[-1])
-    monkeypatch.delenv("DETECTOR", raising=False)
+    if env_detector is None:
+        monkeypatch.delenv("DETECTOR", raising=False)
+    else:
+        monkeypatch.setenv("DETECTOR", env_detector)
     spds_live.main()
     return started, waited, opened
 
@@ -665,3 +848,52 @@ def test_main_yolo_startup_failure_shown_fast(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "RuntimeError: boom" in out
     assert opened == []  # browser not opened on a dead API
+    assert "did not start in time" not in out  # note 5: only the specific error, no generic line after it
+
+
+def test_main_yolo_api_ok_but_web_times_out_says_so(monkeypatch, capsys):
+    det = ({"DETECTOR": "yolo", "MODEL_PATH": "C:\\abs\\models\\best.pt"}, "detector=yolo (models/best.pt)")
+    _, _, opened = _main_common(monkeypatch, det, web_ok=False)
+    out = capsys.readouterr().out
+    assert "did not start in time" in out and "The API did not start" not in out
+    assert opened == []
+
+
+def test_main_mock_timeout_still_says_so(monkeypatch, capsys):
+    _, _, opened = _main_common(monkeypatch, ({}, "detector=mock (no models/best.pt)"), web_ok=False)
+    assert "did not start in time" in capsys.readouterr().out
+    assert opened == []
+
+
+def test_main_yolo_teed_output_is_utf8(monkeypatch):
+    """note 4: PYTHONIOENCODING=utf-8 next to PYTHONUNBUFFERED (the launcher reads the pipe as utf-8)."""
+    det = ({"DETECTOR": "yolo", "MODEL_PATH": "C:\\abs\\models\\best.pt"}, "detector=yolo (models/best.pt)")
+    started, _, _ = _main_common(monkeypatch, det)
+    assert started[0].env["PYTHONIOENCODING"] == "utf-8"
+    assert started[0].env["PYTHONUNBUFFERED"] == "1"
+    assert started[0].kw["encoding"] == "utf-8"
+
+
+def test_main_mock_api_env_has_no_tee_settings(monkeypatch):
+    monkeypatch.delenv("PYTHONIOENCODING", raising=False)
+    monkeypatch.delenv("PYTHONUNBUFFERED", raising=False)
+    started, _, _ = _main_common(monkeypatch, ({}, "detector=mock (no models/best.pt)"))
+    assert "PYTHONIOENCODING" not in started[0].env  # mock: output not piped, env as before
+    assert "PYTHONUNBUFFERED" not in started[0].env
+
+
+@pytest.mark.parametrize("raw", ["", "  "])
+def test_main_blank_detector_not_passed_to_api(monkeypatch, raw):
+    """note 2: blank DETECTOR = not set. It must not reach the API (its Literal['mock','yolo'] rejects "")."""
+    started, waited, _ = _main_common(monkeypatch, ({}, "detector=mock (no models/best.pt)"), env_detector=raw)
+    assert "DETECTOR" not in started[0].env  # config default (mock) applies
+    assert waited == {}
+
+
+def test_main_uppercase_user_yolo_runs_the_yolo_path(monkeypatch):
+    """note 2: DETECTOR=YOLO set by the user -> API env "yolo" and the piped / fast-failure path."""
+    det = spds_live.detector_env({"DETECTOR": "YOLO"}, True, True, Path("C:/x/models/best.pt"))
+    started, waited, _ = _main_common(monkeypatch, det, env_detector="YOLO")
+    assert started[0].env["DETECTOR"] == "yolo"
+    assert started[0].kw["stdout"] is subprocess.PIPE
+    assert waited["seconds"] == 180

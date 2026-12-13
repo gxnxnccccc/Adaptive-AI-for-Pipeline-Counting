@@ -61,9 +61,12 @@ Task 3 command, from api/ (real command: python -m scripts.compression_benchmark
 
         Writes to --out (created if missing), UTF-8, no file names or paths in either:
         compression.csv  CSV_COLUMNS (below), one row per photo x setting, no timestamp. FIELDS hold
-                         str(value), "" for None. count_note is MOCK_WARNING in every row.
+                         str(value), "" for None. count_note is the same in every row: MOCK_WARNING
+                         when DETECTOR=mock; with DETECTOR=yolo a note that starts "yolo detector",
+                         names conf + imgsz and never says "mock" (YOLO Task 5). The mock_count*
+                         column names stay as they are (CSV shape unchanged).
         compression.md   Before the table: the note, date (ISO), "OpenCV <version>",
-                         "numpy <version>", MOCK_WARNING, and these lines:
+                         "numpy <version>", that count_note, and these lines:
             Photos: <used>, skipped files: <n>
             Photos with long side > 2048 px: <n> of <N>
                 N = distinct usable photos (by SHA-256: copies count once), n = those whose source long
@@ -109,6 +112,7 @@ import cv2
 import numpy as np
 import pytest
 
+from app.config import settings
 from app.detector import detect
 from scripts.compression_benchmark import psnr, ssim, target_size
 
@@ -746,6 +750,20 @@ def test_cli_both_files_warn_that_the_detector_is_a_mock(run_fake):
     out = run_fake(_fake_photo())
     assert {row["count_note"] for row in _csv_rows(out)} == {MOCK_WARNING}
     assert MOCK_WARNING in _md(out)
+
+
+def test_cli_note_names_yolo_when_the_detector_is_yolo(run_fake, monkeypatch):
+    monkeypatch.setattr(settings, "detector", "yolo")
+    monkeypatch.setattr(settings, "detector_conf", 0.25)
+    monkeypatch.setattr(settings, "detector_imgsz", 1280)
+    out = run_fake(_fake_photo())
+    (note,) = {row["count_note"] for row in _csv_rows(out)}
+    assert note.startswith("yolo detector")
+    assert "conf 0.25" in note and "imgsz 1280" in note
+    assert "mock" not in note
+    md = _md(out)
+    assert note in md
+    assert MOCK_WARNING not in md and "mock detector" not in md
 
 
 def test_cli_markdown_states_date_and_versions(run_fake):
