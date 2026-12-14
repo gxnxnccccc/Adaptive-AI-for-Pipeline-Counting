@@ -99,7 +99,7 @@ Response `200` (pipe lists shortened):
 | `pipes[].label` | Pipe type, or `null`. Every type counts towards the total |
 | `crop_box` | The area holding all pipes; zoom to it. `null` when there are none |
 | `quality.brightness` | `ok`, `dark` or `bright`. Suggest a new photo when it is not `ok` |
-| `error` | Show it on that photo. **One bad photo does not fail the request**: the status is still `200`, so check every photo |
+| `error` | Show it on that photo: unreadable file, file too large, or the model failed on it. **One bad photo does not fail the request**: the status is still `200`, even when every photo failed, so check every photo. To try a failed photo again, send it in a new upload |
 
 **Keep in the app until the operator confirms:** `batch_id`, each `image_id`, and the order of `pipes`.
 A pipe has no id of its own: its position in the list (from 0) is how you refer to it later, so never sort or filter that list.
@@ -214,7 +214,7 @@ Links stop working after `expires_in` seconds (10 minutes). Don't save them; ask
 | What you get | What it means | What to show |
 |---|---|---|
 | No answer | The API is down or still starting. Loading the model takes a few seconds or more | API offline |
-| `status: "degraded"` | The API runs, but at least one model is down. New uploads may fail | Warning, with the names of the models that are down |
+| `status: "degraded"` | The API runs, but at least one model is down. Photos may come back with an `error` | Warning, with the names of the models that are down |
 | `models[].status: "down"` | That model's last detection failed. `error` gives the type; details are in the API log | Red next to the model |
 | `detector: "mock"` | No real model is in use, and `models_total` is 0 | "Demo mode: counts are not real" |
 | `storage: "none"` | No database is set up. All other calls answer `503` | Warning |
@@ -256,7 +256,7 @@ Errors come as JSON with a `detail` field, except `500`.
 | `409` | Batch already confirmed | Reload it; don't send again |
 | `413` | More than 10 files | Split the upload |
 | `422` | A field is missing or wrong | Show the message by the field |
-| `500` | The model failed, or a bug. Plain text, and nothing was saved | Say the count failed and offer a retry. Check `/health` |
+| `500` | A bug in the API. Plain text, and nothing was saved. A model failure is not a `500`: see `error` under Upload | Say the count failed and offer a retry |
 | `503` | Database or storage problem | Say it is unavailable and offer a retry |
 
 `detail` has two forms, so handle both:

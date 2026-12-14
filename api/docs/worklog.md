@@ -2,6 +2,16 @@
 
 Newest first. Done with Claude Code.
 
+## 2026-12-14
+- **C1:** a model error on one photo no longer loses the upload. The photo gets a fixed `error` text, the others are counted and saved; unreadable files keep their own message (`BadImage`). Contract, guide, future improvements and handoff updated. No field changed.
+- **Checked:** new tests failed before the fix; API 497 (1 skipped), ruff, schema unchanged; real model with one forced failure in 3 photos (in-memory repo). Not pushed.
+- **Decided:** always `200`, also when every photo fails; one photo per stack.
+
+### Problems found (for the report)
+| Problem | Cause | What happened |
+|---|---|---|
+| A `ValueError` from the model showed its text, with file paths, to the app | The route treated every `ValueError` as a bad file | Only `BadImage` text is shown |
+
 ## 2026-12-13
 - **Merged `main` into `API`** (Tang's YOLO sweep, real-model test, `max_det` warning, launcher fixes) and moved them to the new layout. Kept `DETECTOR_CONF` 0.45 (main had 0.25 for the v8 model); one sweep test now checks "untouched" instead of 0.25. Backup tag `pre-merge-main`. Pushed; CI green on `2047933`.
 - **Trial 2 (YOLO11s, imgsz 1280):** 150 epochs, best 125, 2.7 h; P 0.829, R 0.882, mAP50 0.891, mAP50-95 0.707. Valid counting MAE 30.89 at conf 0.30 (YOLO26s: 29.21 at 0.45), so `models/best.pt` stays YOLO26s. Test once at 0.30: MAE 14.47, mean error 9.9%, 75.2% within 5%, bias +5.82 (YOLO26s: 17.9, 10.2%, 71.4%, +0.75).

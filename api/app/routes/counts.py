@@ -1,3 +1,4 @@
+import logging
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, UploadFile
@@ -22,6 +23,7 @@ from app.schemas import (
     ImageUrlsResponse,
 )
 
+log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")
 
 RepoDep = Annotated[Repo, Depends(get_repo)]
@@ -67,8 +69,12 @@ def create_counts(
         try:
             results.append(ImageResult(**base, **detector.detect(data)))
             payloads.append(data)
-        except ValueError as e:
+        except detector.BadImage as e:
             results.append(ImageResult(**base, error=str(e)))
+            payloads.append(None)
+        except Exception:  # a model failure costs this photo only; its text can hold paths, so it stays in the log
+            log.exception("detection failed for %s", base["image_id"])
+            results.append(ImageResult(**base, error="detection failed: the model could not process this photo"))
             payloads.append(None)
 
     rows = [_image_row(n, r, d) for n, (r, d) in enumerate(zip(results, payloads, strict=True), start=1)]

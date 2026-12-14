@@ -29,15 +29,19 @@ DARK_MEAN = 50
 BRIGHT_MEAN = 205
 
 
+class BadImage(ValueError):
+    """The file is not a usable photo. The text is safe to show to the app."""
+
+
 def _decode(image_bytes: bytes) -> np.ndarray:
     if not image_bytes:
-        raise ValueError("empty image data")
+        raise BadImage("empty image data")
     try:
         img = cv2.imdecode(np.frombuffer(image_bytes, np.uint8), cv2.IMREAD_COLOR)
     except cv2.error:  # OpenCV 5 raises (not None) past OPENCV_IO_MAX_IMAGE_PIXELS; its text holds build paths
-        raise ValueError("cannot decode image: too large or corrupt") from None
+        raise BadImage("cannot decode image: too large or corrupt") from None
     if img is None:
-        raise ValueError("cannot decode image: not a valid image file")
+        raise BadImage("cannot decode image: not a valid image file")
     return img
 
 

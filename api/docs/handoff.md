@@ -1,4 +1,4 @@
-# Handoff (2026-12-13)
+# Handoff (2026-12-14)
 
 ## Read first
 1. This file: state, next steps, decisions.
@@ -8,10 +8,11 @@
 When the task needs it: [API contract](../../docs/api-contract.md) and [API guide](../../docs/api-guide.md) (fields), [ml/README.md](../../ml/README.md) (training, entry test), [CI/CD](../../docs/ci-cd.md), [security review](security-review.md), [work log](worklog.md) (history).
 
 ## State
-- Branch `API`, with `main` merged in. Pushed up to `d531c66`, tag `api-2026-12-13` (CI green). Later commits are docs only and local until I say push.
+- Branch `API`, with `main` merged in. Pushed up to `d531c66`, tag `api-2026-12-13` (CI green). Later commits (docs and C1) are local until I say push.
 - Not merged into `main` yet. `main` still has the old `Tang/` folders.
-- API 495 tests (1 skipped), entry test 5, demo 121 pass.
+- API 497 tests (1 skipped), entry test 5, demo 121 pass.
 - **Model slot:** `models/best.pt` + `models/best.json` (git-ignored), now YOLO26s at 0.45. New models go in through `ml/promote.py` ([how](../../ml/README.md#put-a-model-in-the-slot)). `/health` lists models as up or down.
+- **C1 done (2026-12-14):** a model error costs that photo only; the upload still returns `200`. No field changed.
 - **Full-stack team:** [API guide](../../docs/api-guide.md).
 - **CI/CD for every team:** [guide](../../docs/ci-cd.md). An API change fails CI until `web/src/lib/api-types.ts` is regenerated.
 - The model is tested through the API and the YOLO Docker image: same counts as the model alone.
@@ -41,9 +42,9 @@ Codes are from [Future improvements](../../docs/FUTURE-IMPROVEMENTS.md).
 5. Tell Tang: the threshold now lives in `best.json`; the v8 model needs its own (`conf` 0.25).
 
 **Claude can start now (nothing above blocks it)**
-1. C1: a model error on one photo must not lose the whole upload. API shape stays the same; update the contract and the guide.
-2. B4 and B5: fairer entry test, and photos of one delivery kept in one split. B5 changes the splits, so old and new scores can't be compared; do it together with the re-export.
-3. D2 and D4: always remove GPS from stored photos, pin `torch` in the Dockerfile.
+1. D2, C5 and D4: always remove GPS from stored photos, let an operator remove up to 2,000 boxes, pin `torch` in the Dockerfile.
+2. B4: fairer entry test.
+3. B5: photos of one delivery kept in one split. It changes the splits, so old and new scores can't be compared; do it together with the re-export.
 4. C2: model counts and pipe type. Own branch; the [SQL](../../docs/api-contract.md#planned-migration-model-counts-and-pipe-type-not-applied) goes to Supabase before the code is merged.
 
 **After the labels are fixed**
@@ -52,8 +53,7 @@ Codes are from [Future improvements](../../docs/FUTURE-IMPROVEMENTS.md).
 3. Three-model voting, once a third model exists (decision 10).
 
 **Questions still open**
-- Can one delivery have several photos of the same stack? Today they are counted twice (C3).
-- Push the docs commits made after the tag?
+- When to push the local commits? (Asked 2026-12-14: not yet.)
 
 ## Decisions
 1. **Push / CI:** pushing is allowed when I say so. Goal: CI/CD for the whole project, `main` included. Branches get the checks once they contain `main` after the merge.
@@ -66,6 +66,8 @@ Codes are from [Future improvements](../../docs/FUTURE-IMPROVEMENTS.md).
 8. **Drafts:** `CLAUDE.md` "How I work" and the `AGENTS.md` skill picks stay as they are.
 9. **Pull request into `main`:** after the real-weights tests, not before. Those are done; the pull request can be opened.
 10. **Black box (2026-12-13):** up to three models. A pipe counts when at least 2 of 3 find it (not an average of the counts). When a fourth arrives, the weakest in the entry test leaves, not the oldest. Build it after the labels are fixed and a third model exists; untested until then. The operator always confirms.
+11. **Model errors (2026-12-14):** per photo, always `200`, also when every photo fails.
+12. **One photo per stack (2026-12-14):** adding up the photos is correct. The app should say so (C3, full-stack).
 
 ## Open items
 | Item | Needed from |

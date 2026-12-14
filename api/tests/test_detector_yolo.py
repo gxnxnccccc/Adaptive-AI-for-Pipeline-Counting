@@ -275,7 +275,7 @@ def test_startup_loads_the_model_and_health_reports_it(yolo, monkeypatch, repo):
             raise MemoryError("secret path C:/x")
 
         model.predict = broken
-        assert c.post("/api/counts", files=[("images", ("a.png", _png(), "image/png"))]).status_code == 500
+        assert _upload(c, _png())["images"][0]["error"]  # the only photo failed: still 200
         r = c.get("/health")
         h = r.json()
         assert (r.status_code, h["status"], h["models_total"], h["models_up"]) == (200, "degraded", 1, 0)
@@ -349,6 +349,27 @@ def test_upload_yolo_bad_image_is_a_per_image_error(yolo, client, repo):
     assert bad["error"] and bad["pipes"] == []
     assert ok["error"] is None and ok["count"] == 1
     assert len(model.calls) == 1
+
+
+@pytest.mark.parametrize("error", [RuntimeError, ValueError])  # a ValueError from the MODEL is not a bad file
+def test_model_error_on_one_photo_keeps_the_others(yolo, client, repo, error):
+    model = yolo(FakeModel([[10, 20, 30, 40]]))
+    works = model.predict
+
+    def fails_on_the_second(img, **kw):
+        if img[0, 0, 0] == 20:
+            raise error("secret path C:/x")
+        return works(img, **kw)
+
+    model.predict = fails_on_the_second
+    r = client.post("/api/counts", files=[("images", (f"{v}.png", _png(value=v), "image/png")) for v in (10, 20, 30)])
+    assert r.status_code == 200, r.text
+    first, failed, last = r.json()["images"]
+    assert first["count"] == last["count"] == 1 and first["error"] is None and last["error"] is None
+    assert failed["error"] == "detection failed: the model could not process this photo"
+    assert failed["count"] is None and failed["pipes"] == []
+    assert "secret" not in r.text
+    assert [(i["model_count"], i["storage_path"] is not None) for i in repo.images] == [(1, True), (0, False), (1, True)]
 
 
 # --- max_det cap warning (Task 5): the response schema is unchanged, only a log line -----------

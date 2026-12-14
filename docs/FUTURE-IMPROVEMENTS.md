@@ -21,7 +21,6 @@
 | 5 | Take 10 or more normal phone photos and count the pipes by hand (B3) | ML team |
 | 6 | Send the GitHub names of the web and demo owners, for review requests | Full-stack team |
 | 7 | Ask the company about the model licence (AGPL-3.0) and the server | Project lead |
-| 8 | Answer: can one delivery have several photos of the **same** stack? (C3) | Full-stack team, company |
 
 ## A. Operators can be misled
 
@@ -62,9 +61,8 @@ photo ──────┼─> model 2 ─┼─> keep a pipe if 2 of 3 found i
 
 | # | Problem today | Improvement | Team | Size |
 |---|---|---|---|---|
-| **C1** | If the model crashes on one photo, the **whole upload is lost** (`500`, nothing saved). Tested: 1 failure in 5 photos | Return the error on that photo and keep the others, as for unreadable files | API | Small |
 | **C2** | We don't save which model counted a photo, or the type of each pipe | Apply the [planned migration](api-contract.md#planned-migration-model-counts-and-pipe-type-not-applied) to Supabase, **then** merge the code | API | Medium |
-| **C3** | The batch total adds up every photo. Two photos of the same stack are counted twice, with no warning | Decide the rule first, then show it on the upload screen | Full-stack + API | Small |
+| **C3** | The batch total adds up every photo, and the rule is one photo per stack (decided 2026-12-14). The app does not say so | Say it on the upload screen | Full-stack | Small |
 | **C4** | The daily chart loads every batch of the period. Supabase returns at most 1,000 rows by default, so a busy month may show too little. Not checked on our project | Let the database count per day | API | Small |
 | **C5** | Operators can remove at most 1,000 boxes per photo, but the model can return 2,000 | Raise the limit to match | API | Small |
 | **C6** | Drafts and photos are kept forever | Agree how long to keep them, then delete automatically | API + company | Medium |
@@ -87,7 +85,7 @@ More detail on D1 to D3: [security review](../api/docs/security-review.md).
 
 | When | What | Why |
 |---|---|---|
-| **1. Now** | Merge, B1, A1, C1 | Small, and they prevent lost work or false trust |
+| **1. Now** | Merge, B1, A1 | Small, and they prevent lost work or false trust |
 | **2. While labels are being fixed** | B4, B5, C2, D2, D4, A3 | None of them depends on the labels |
 | **3. After the labels are fixed** | Re-score the models, B3, A2, B6 | The limits and scores mean something only then |
 | **4. Before customers use it** | D1, D3, C6, C7, licence answer | Required for real data |
@@ -97,5 +95,5 @@ Sizes are estimates: small = up to a day, medium = a few days, large = a week or
 
 ## Where the numbers come from
 - Model numbers: 194 validation photos, YOLO26s at confidence 0.45. They use the **current, partly wrong labels**, so they will change after B2.
-- C1 was tested by making the detector fail on purpose. A1, A3, B6, C3, C5 and D4 were found by reading the code.
+- A1, A3, B6, C3, C5 and D4 were found by reading the code.
 - Not checked: the app in a browser with the real model, the live Supabase project, and many users at once.
