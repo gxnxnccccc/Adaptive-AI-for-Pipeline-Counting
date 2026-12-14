@@ -73,7 +73,6 @@ photo ──────┼─> model 2 ─┼─> keep a pipe if 2 of 3 found i
 |---|---|---|---|---|
 | **D1** | **No login.** Anyone who can reach the API can read and confirm everything | Supabase login checked by the API. Until then: private network only | API + full-stack | Large |
 | **D3** | No limit on how often someone can call the API | Set it on the server in front of the app | Whoever sets up the server | Small |
-| **D4** | The YOLO image installs whichever `torch` version is newest, so a rebuild can behave differently | Pin the version | API | Small |
 | **D5** | No automatic test opens the app in a browser with the API behind it | One test: upload, correct, confirm, see it in the history | Full-stack | Medium |
 | **D6** | There is no deployment to a company server | Needs the answers from step 7 above | API | Medium |
 
@@ -84,7 +83,7 @@ More detail on D1 to D3: [security review](../api/docs/security-review.md).
 | When | What | Why |
 |---|---|---|
 | **1. Now** | Merge, B1, A1 | Small, and they prevent lost work or false trust |
-| **2. While labels are being fixed** | B4, B5, C2, D2, D4, A3 | None of them depends on the labels |
+| **2. While labels are being fixed** | B4, B5, C2, A3 | None of them depends on the labels |
 | **3. After the labels are fixed** | Re-score the models, B3, A2, B6 | The limits and scores mean something only then |
 | **4. Before customers use it** | D1, D3, C6, C7, licence answer | Required for real data |
 | **5. Later** | Three-model black box, D5, D6 | Needs a third model and a server |
@@ -93,5 +92,5 @@ Sizes are estimates: small = up to a day, medium = a few days, large = a week or
 
 ## Where the numbers come from
 - Model numbers: 194 validation photos, YOLO26s at confidence 0.45. They use the **current, partly wrong labels**, so they will change after B2.
-- A1, A3, B6, C3, C5 and D4 were found by reading the code.
+- A1, A3, B6 and C3 were found by reading the code.
 - Not checked: the app in a browser with the real model, the live Supabase project, and many users at once.
