@@ -14,7 +14,7 @@
 
 | # | What | Who |
 |---|---|---|
-| 1 | [Open the pull request](https://github.com/gxnxnccccc/Adaptive-AI-for-Pipeline-Counting/compare/main...API) from `API` into `main`. All checks passed on 2026-12-13. Tell everyone that `Tang/...` becomes `api/`, `web/`, `demo/`, `docs/` and `ml/`, so they update their branches after the merge | API owner |
+| 1 | [Open the pull request](https://github.com/gxnxnccccc/Adaptive-AI-for-Pipeline-Counting/compare/main...api-for-main) from `api-for-main` into `main`. All checks passed on 2026-12-13. Tell everyone that `Tang/...` becomes `api/`, `web/`, `demo/`, `docs/` and `ml/`, so they update their branches after the merge | API owner |
 | 2 | Require the `passed` check on `main` ([how](ci-cd.md#one-time-setup-repository-owner)) | Repository owner |
 | 3 | Fix the labels in Roboflow, starting with the 54 photos that miss 50 or more. List: `datasets/label-check/suspicious.csv` (on the ML PC, not in git) | ML team |
 | 4 | Decide A4 (highest amount allowed), A5 (batches with failed photos) and A6 (more than 2,000 pipes) | API owner, full-stack team |

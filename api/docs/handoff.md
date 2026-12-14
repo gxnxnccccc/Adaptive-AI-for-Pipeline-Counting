@@ -8,7 +8,7 @@
 When the task needs it: [API contract](../../docs/api-contract.md) and [API guide](../../docs/api-guide.md) (fields), [ml/README.md](../../ml/README.md) (training, entry test), [CI/CD](../../docs/ci-cd.md), [security review](security-review.md), [work log](worklog.md) (history).
 
 ## State
-- Branch `API`, with `main` merged in. Pushed up to `525180a` (model backup). The D2, C5, D4 and integration-test commits are local until I say push.
+- Work branch `API` holds the model backup. The pull request into `main` comes from `api-for-main`: the same work without `ml/weights/`. **Do not merge `API` itself into `main`.** After the merge, start new branches from `main`. Both are pushed.
 - Not merged into `main` yet. `main` still has the old `Tang/` folders.
 - API 505 tests (1 skipped), entry test 5, demo 121 pass.
 - **Model slot:** `models/best.pt` + `models/best.json` (git-ignored), now YOLO26s at 0.45. New models go in through `ml/promote.py` ([how](../../ml/README.md#put-a-model-in-the-slot)). `/health` lists models as up or down.
@@ -37,7 +37,7 @@ When the task needs it: [API contract](../../docs/api-contract.md) and [API guid
 Codes are from [Future improvements](../../docs/FUTURE-IMPROVEMENTS.md).
 
 **Mine**
-1. Open the [pull request](https://github.com/gxnxnccccc/Adaptive-AI-for-Pipeline-Counting/compare/main...API) into `main`; tell everyone that `Tang/...` has moved. The repository owner then requires the `passed` check.
+1. Open the [pull request](https://github.com/gxnxnccccc/Adaptive-AI-for-Pipeline-Counting/compare/main...api-for-main) into `main`; tell everyone that `Tang/...` has moved. The repository owner then requires the `passed` check.
 2. Tell the full-stack team about the [integration test](integration-test.md) problems.
 3. Fix the labels in Roboflow from `datasets/label-check/suspicious.csv` (268 photos; the 54 with 50+ missing labels first).
 4. Put 10 or more counted, unstretched phone photos in `samples/` (B3).
@@ -55,7 +55,6 @@ Codes are from [Future improvements](../../docs/FUTURE-IMPROVEMENTS.md).
 3. Three-model voting, once a third model exists (decision 10).
 
 **Questions still open**
-- When to push the local commits?
 - A4: highest actual amount the API accepts?
 - A5: flag a batch with failed photos, refuse it, or leave it?
 - A6: raise the 2,000 limit (and the removed-boxes limit with it)?
