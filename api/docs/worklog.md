@@ -6,6 +6,9 @@ Newest first. Done with Claude Code.
 - **C1:** a model error on one photo no longer loses the upload. The photo gets a fixed `error` text, the others are counted and saved; unreadable files keep their own message (`BadImage`). Contract, guide, future improvements and handoff updated. No field changed.
 - **Checked:** new tests failed before the fix; API 497 (1 skipped), ruff, schema unchanged; real model with one forced failure in 3 photos (in-memory repo). Not pushed.
 - **Decided:** always `200`, also when every photo fails; one photo per stack.
+- **Backup:** YOLO26s and YOLO11s in `ml/weights/` (local paths and git details removed, same boxes on 8 photos); label check zipped to OneDrive. Pushed `525180a`, CI green.
+- **Fixes:** D2 (photos with EXIF or XMP are always re-encoded), C5 (`removed` up to 2,000), D4 (`torch` 2.15.0, `torchvision` 0.29.2). API 505 tests, `api-types.ts` unchanged.
+- **Integration test:** web app in Edge against the real API and model: [report](integration-test.md). Found: dashboard goes blank on a huge amount, a total missing failed photos can be confirmed, silent cap at 2,000, status label says online when degraded.
 
 ### Problems found (for the report)
 | Problem | Cause | What happened |
