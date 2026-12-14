@@ -8,11 +8,13 @@
 When the task needs it: [API contract](../../docs/api-contract.md) and [API guide](../../docs/api-guide.md) (fields), [ml/README.md](../../ml/README.md) (training, entry test), [CI/CD](../../docs/ci-cd.md), [security review](security-review.md), [work log](worklog.md) (history).
 
 ## State
-- Branch `API`, with `main` merged in. Pushed up to `d531c66`, tag `api-2026-12-13` (CI green). Later commits (docs and C1) are local until I say push.
+- Branch `API`, with `main` merged in. Pushed up to `525180a` (model backup). The D2, C5, D4 and integration-test commits are local until I say push.
 - Not merged into `main` yet. `main` still has the old `Tang/` folders.
-- API 497 tests (1 skipped), entry test 5, demo 121 pass.
+- API 505 tests (1 skipped), entry test 5, demo 121 pass.
 - **Model slot:** `models/best.pt` + `models/best.json` (git-ignored), now YOLO26s at 0.45. New models go in through `ml/promote.py` ([how](../../ml/README.md#put-a-model-in-the-slot)). `/health` lists models as up or down.
-- **C1 done (2026-12-14):** a model error costs that photo only; the upload still returns `200`. No field changed.
+- **Done 2026-12-14:** C1 (a model error costs that photo only), D2 (no location data stored), C5 (remove up to 2,000 boxes), D4 (`torch` pinned). No field changed.
+- **Backup:** both models in `ml/weights/` (public). Label list and pictures zipped in OneDrive `SPDS-backup/`.
+- **Integration test (web + API, 2026-12-14):** [report](integration-test.md). Two high problems: the dashboard can go blank, and a total that misses photos can be confirmed.
 - **Full-stack team:** [API guide](../../docs/api-guide.md).
 - **CI/CD for every team:** [guide](../../docs/ci-cd.md). An API change fails CI until `web/src/lib/api-types.ts` is regenerated.
 - The model is tested through the API and the YOLO Docker image: same counts as the model alone.
@@ -27,7 +29,7 @@ When the task needs it: [API contract](../../docs/api-contract.md) and [API guid
 | Test MAE / mean error / within 5% | 17.9 / 10.2% / 71.4% | 14.47 / 9.9% / 75.2% |
 | 3-photo upload, CPU p50 | 1.24 s | 1.61 s |
 
-- Weights: `ml/runs/yolo26s-1280/weights/best.pt`, `ml/runs/yolo11s-1280/weights/best.pt` (only on this PC).
+- Weights: `ml/runs/yolo26s-1280/weights/best.pt`, `ml/runs/yolo11s-1280/weights/best.pt`; copies in `ml/weights/`.
 - Trials used: 2 of 5 on this export.
 - `ml/roboflow_baseline.py` still never run (no key in `api/.env`). By filename, 21 of the 133 test photos were in the v8 training set.
 
@@ -36,13 +38,13 @@ Codes are from [Future improvements](../../docs/FUTURE-IMPROVEMENTS.md).
 
 **Mine**
 1. Open the [pull request](https://github.com/gxnxnccccc/Adaptive-AI-for-Pipeline-Counting/compare/main...API) into `main`; tell everyone that `Tang/...` has moved. The repository owner then requires the `passed` check.
-2. Copy the weights and `datasets/label-check/` off this PC (B1).
+2. Tell the full-stack team about the [integration test](integration-test.md) problems.
 3. Fix the labels in Roboflow from `datasets/label-check/suspicious.csv` (268 photos; the 54 with 50+ missing labels first).
 4. Put 10 or more counted, unstretched phone photos in `samples/` (B3).
 5. Tell Tang: the threshold now lives in `best.json`; the v8 model needs its own (`conf` 0.25).
 
 **Claude can start now (nothing above blocks it)**
-1. D2, C5 and D4: always remove GPS from stored photos, let an operator remove up to 2,000 boxes, pin `torch` in the Dockerfile.
+1. A4, A5 and A6 (integration test), after I decide the rules below.
 2. B4: fairer entry test.
 3. B5: photos of one delivery kept in one split. It changes the splits, so old and new scores can't be compared; do it together with the re-export.
 4. C2: model counts and pipe type. Own branch; the [SQL](../../docs/api-contract.md#planned-migration-model-counts-and-pipe-type-not-applied) goes to Supabase before the code is merged.
@@ -53,7 +55,10 @@ Codes are from [Future improvements](../../docs/FUTURE-IMPROVEMENTS.md).
 3. Three-model voting, once a third model exists (decision 10).
 
 **Questions still open**
-- When to push the local commits? (Asked 2026-12-14: not yet.)
+- When to push the local commits?
+- A4: highest actual amount the API accepts?
+- A5: flag a batch with failed photos, refuse it, or leave it?
+- A6: raise the 2,000 limit (and the removed-boxes limit with it)?
 
 ## Decisions
 1. **Push / CI:** pushing is allowed when I say so. Goal: CI/CD for the whole project, `main` included. Branches get the checks once they contain `main` after the merge.
