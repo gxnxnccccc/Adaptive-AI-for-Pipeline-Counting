@@ -31,7 +31,6 @@ Not checked: live Supabase (no keys used in this review), the YOLO path with rea
 | High | **No authentication.** Anyone who can reach the API can upload, confirm any draft, and read every record and photo. The web password is cosmetic | Before exposing it: at least a password at the reverse proxy; properly, Supabase Auth tokens checked by the API |
 | Medium | `operator_id` is whatever the client sends, so the history does not prove who counted | Comes with real authentication |
 | Medium | No rate limit, and the single container has no total request size limit (docker compose has nginx at 160 MB) | Reverse proxy on the server |
-| Medium | Stored photos can keep EXIF data, including GPS, when re-encoding would not make them smaller (see the contract, "Privacy limit") | Always strip EXIF |
 | Medium | The 100 MP cap is set only in the Dockerfiles; a local run keeps OpenCV's default (about 1 gigapixel) | Set the variable where the server is started |
 | Low | Memory mode keeps every photo in RAM until restart | Use Supabase for anything long-running |
 | Low | Two simultaneous confirms of one draft can mix their corrections (`repo.py`, `confirm_batch`) | Database transaction (RPC) |

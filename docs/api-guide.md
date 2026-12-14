@@ -229,7 +229,7 @@ Links stop working after `expires_in` seconds (10 minutes). Don't save them; ask
 
 | Data | Comes from | Kept? | Where |
 |---|---|---|---|
-| Photo | App | Yes, re-encoded as JPEG when that is smaller. Photos that fail or are over 15 MB are not stored | Private bucket `pipe-images` |
+| Photo | App | Yes, re-encoded as JPEG when that is smaller or when it carries camera metadata. Photos that fail or are over 15 MB are not stored | Private bucket `pipe-images` |
 | Filename, size in bytes, upload order | App | Yes | `images` |
 | Operator id | App | Yes, as sent. It is not checked | `batches` |
 | Count, average confidence, crop box, brightness, error | API | Yes, per photo | `images` |
@@ -243,7 +243,7 @@ Links stop working after `expires_in` seconds (10 minutes). Don't save them; ask
 
 - The app should not write to the database or the bucket directly. The secret key stays on the API server.
 - Nothing is deleted automatically, drafts included. How long to keep photos is still to be decided.
-- Stored photos can still contain GPS data when the file was not re-encoded.
+- Stored photos carry no GPS or other camera metadata: the API removes it before storing.
 - **Recommended next:** store the model name with each batch and the type with each pipe. Without them you cannot tell which model made a count, or compare models on real work. It needs a database migration, so it is not done yet ([planned SQL](api-contract.md#planned-migration-model-counts-and-pipe-type-not-applied)).
 
 ## Errors
