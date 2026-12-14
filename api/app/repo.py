@@ -47,6 +47,10 @@ class InvalidCorrections(Exception):
     """corrections name a photo that is not kept, or a pipe index that photo does not have -> HTTP 422."""
 
 
+class NothingCounted(Exception):
+    """actual_amount 0 while every kept photo failed: nobody counted anything -> HTTP 422."""
+
+
 class Repo(Protocol):
     def create_batch(self, operator_id: str, images: list[dict]) -> str: ...
     def confirm_batch(
@@ -99,6 +103,12 @@ def kept_positions(image_ids: list[str] | None, positions: list[int]) -> set[int
     if not kept:
         raise InvalidImages("no images kept")
     return kept
+
+
+def check_counted(actual_amount: int, imgs: list[dict], kept: set[int]) -> None:
+    """A 0 cannot be confirmed when every kept photo failed. A hand count is accepted (and flagged)."""
+    if actual_amount == 0 and all(i.get("error") for i in imgs if i["position"] in kept):
+        raise NothingCounted
 
 
 def correction_plan(corrections: list[dict] | None, imgs: list[dict], kept: set[int]) -> list[tuple[dict, list, list]]:
@@ -323,8 +333,9 @@ class SupabaseRepo:
         if current["status"] != "draft":
             raise AlreadyConfirmed(batch_id)
         # model_total comes from the kept images only (column images.excluded: migration 20261104_images_excluded.sql)
-        imgs = self._run(self._db.table("images").select("id, position, model_count").eq("batch_id", batch_id)).data
+        imgs = self._run(self._db.table("images").select("id, position, model_count, error").eq("batch_id", batch_id)).data
         kept = kept_positions(image_ids, [i["position"] for i in imgs])
+        check_counted(actual_amount, imgs, kept)
         plan = correction_plan(corrections, imgs, kept)  # validate everything before the first write
         # Retry-safe order: child writes first, idempotent (every image of the batch is reset to the model's state,
         # then the requested corrections are applied), status flip LAST. A failure part-way leaves the batch draft,
@@ -344,9 +355,10 @@ class SupabaseRepo:
             # a draft never legitimately has user_added pipes: these can only be left over from a failed attempt
             self._run(pipes().delete().in_("image_id", ids).eq("source", "user_added"))
         for img, removed, boxes in plan:
-            if removed:
+            for start in range(0, len(removed), 500):  # the positions travel in the URL: keep it short
+                batch = removed[start : start + 500]
                 self._run(
-                    pipes().update({"removed": True}).eq("image_id", img["id"]).eq("source", "model").in_("position", removed)
+                    pipes().update({"removed": True}).eq("image_id", img["id"]).eq("source", "model").in_("position", batch)
                 )
             if boxes:
                 self._run(pipes().insert(_added_rows(img["id"], boxes)))
@@ -526,6 +538,7 @@ class InMemoryRepo:
             raise AlreadyConfirmed(batch_id)
         imgs = [i for i in self.images if i["batch_id"] == batch_id]
         kept = kept_positions(image_ids, [i["position"] for i in imgs])
+        check_counted(actual_amount, imgs, kept)
         plan = correction_plan(corrections, imgs, kept)
         for i in imgs:
             i["excluded"] = i["position"] not in kept

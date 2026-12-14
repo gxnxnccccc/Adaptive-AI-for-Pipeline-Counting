@@ -75,11 +75,11 @@ Body (JSON):
 }
 ```
 - `image_ids` (optional): the photos the operator kept, using the `img_<n>` ids from the upload response; omitted = keep all. Photos not listed are marked `images.excluded = true` (migration `20261104_images_excluded.sql`, applied to Supabase "Capstone" 2026-12-01) and `model_total` is recomputed from the kept photos only. 422 if the list is empty or has an unknown id. `image_count` in records still counts all uploaded photos.
-- `do_number`: required, trimmed, 1-64 chars (format OPEN, any text). `notes`: required, trimmed, 1-2000 chars. `actual_amount`: integer >= 0.
+- `do_number`: required, trimmed, 1-64 chars (format OPEN, any text). `notes`: required, trimmed, 1-2000 chars. `actual_amount`: integer 0 to 100000 (2026-12-14). 422 `every photo failed, ...` when it is 0 and every kept photo has an `error`: nothing was counted. A hand count above 0 is accepted and the batch is flagged.
 - 200 -> one **record** (shape below), status `confirmed`. 404 unknown batch (also a non-uuid id), 409 already confirmed, 422 empty DO/notes or negative amount.
 - `corrections` (optional, max 10 entries, one per photo): per-box edits from the Result page, saved as training data. Omitted or `[]` = nothing changes.
   - `image_id`: an `img_<n>` id of a **kept** photo. `added` and `removed` both default to `[]`.
-  - `removed`: pipe indexes (0-based, see upload response) -> that pipe row gets `removed = true`. Max 2000, no duplicates, each < that photo's `count`.
+  - `removed`: pipe indexes (0-based, see upload response) -> that pipe row gets `removed = true`. Max 3000 (the model's `DETECTOR_MAX_DET`), no duplicates, each < that photo's `count`.
   - `added`: boxes `[x, y, w, h]` (same format as model boxes, format OPEN; numbers may be decimals, must be finite, `w`/`h` > 0). Each -> new pipe row `source = "user_added"`, `confidence = null` (the operator is not a model score), `removed = false`, `position = null`. Max 500 per photo.
   - 422 if: unknown or not-kept `image_id`, duplicate `image_id` entries, index out of range or duplicated, box not 4 finite numbers or `w`/`h` <= 0, over the size limits. Everything is checked before anything is written.
   - Corrections do **not** change `actual_amount` (what the operator typed) or `model_total` (model count of kept photos).

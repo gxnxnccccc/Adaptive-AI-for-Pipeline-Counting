@@ -4,6 +4,8 @@ The web app driven in Edge against the real API and the real model (YOLO26s at 0
 
 ## Problems to fix
 
+> **API side fixed the same day, after this test:** actual amounts above 100,000 are refused (1), `0` is refused when every photo failed (2), and the limit is now 3,000 pipes (3). The web side of 1, 2 and 4 is still open, and there is still no warning when a limit is reached. The table shows what was found before the fixes.
+
 | # | Severity | Problem | How to repeat | Who |
 |---|---|---|---|---|
 | 1 | **High** | **The dashboard goes blank** (`Maximum call stack size exceeded`) | Confirm a batch with actual amount `99999999`, open the dashboard. Up to 1,000,000 it still works | Full-stack + API |

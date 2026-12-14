@@ -7,7 +7,7 @@
 ## The short version
 1. **Fix the labels first.** Until then we can't tell which model is better.
 2. **Two problems can mislead an operator today:** the app doesn't say when it runs on the fake detector (A1), and a wrong count often shows no warning (A2).
-3. **The dashboard can go blank** after one very large amount is confirmed (A4). See the [integration test](../api/docs/integration-test.md).
+3. **The web app can still go blank or mislead** (A4, A5). The API now blocks the worst cases. See the [integration test](../api/docs/integration-test.md).
 4. **No login yet** (D1). Keep the app off the internet until there is one.
 
 ## Waiting for a person
@@ -17,7 +17,7 @@
 | 1 | [Open the pull request](https://github.com/gxnxnccccc/Adaptive-AI-for-Pipeline-Counting/compare/main...api-for-main) from `api-for-main` into `main`. All checks passed on 2026-12-13. Tell everyone that `Tang/...` becomes `api/`, `web/`, `demo/`, `docs/` and `ml/`, so they update their branches after the merge | API owner |
 | 2 | Require the `passed` check on `main` ([how](ci-cd.md#one-time-setup-repository-owner)) | Repository owner |
 | 3 | Fix the labels in Roboflow, starting with the 54 photos that miss 50 or more. List: `datasets/label-check/suspicious.csv` (on the ML PC, not in git) | ML team |
-| 4 | Decide A4 (highest amount allowed), A5 (batches with failed photos) and A6 (more than 2,000 pipes) | API owner, full-stack team |
+| 4 | Fix the web side of A4 and A5 | Full-stack team |
 | 5 | Take 10 or more normal phone photos and count the pipes by hand (B3) | ML team |
 | 6 | Send the GitHub names of the web and demo owners, for review requests | Full-stack team |
 | 7 | Ask the company about the model licence (AGPL-3.0) and the server | Project lead |
@@ -29,9 +29,9 @@
 | **A1** | The app shows "online" even when the **mock detector** runs or a model is down. It only checks that `/health` answers, and `/health` always answers `200`. The published Docker image uses the mock, so its counts are not real | Read `status` and `detector` from `/health`. Show "Demo mode: counts are not real" or "Model down" | Full-stack | Small |
 | **A2** | Boxes below 0.5 confidence are highlighted, but the model already hides everything below 0.45. Only 2.4% of boxes are ever highlighted, and **16 of the 59 badly counted photos have none** | The API marks a photo "needs review" and says why. Set the limits on the fixed labels | API + ML, then full-stack | Medium |
 | **A3** | The pipe type is sent by the API but not shown in the app | Show `label` on the box or in the photo summary | Full-stack | Small |
-| **A4** | A very large confirmed amount (seen at 99,999,999) makes the whole dashboard blank | Limit the amount in the API; let the chart choose its own axis marks and add an error boundary | API + full-stack | Small |
-| **A5** | A batch can be confirmed with failed photos, or with every photo failed (saved as `0`, not flagged) | Flag or refuse it, and ask the operator for the missing count | API + full-stack | Small |
-| **A6** | The count stops at 2,000 pipes and the operator is not told (one dataset photo gives 2,082) | Raise the limit and say when it is reached | API, then full-stack | Small |
+| **A4** | The dashboard chart asks for one axis mark per 20 pipes and has no error boundary. The API now refuses amounts above 100,000, which keeps it usable | Let the chart choose its own marks and add an error boundary | Full-stack | Small |
+| **A5** | A batch with some failed photos is confirmed without a warning, and their pipes are missing from the prefilled total (the API already refuses `0` when every photo failed) | Warn before confirming and ask for the missing count | Full-stack | Small |
+| **A6** | The count stops at 3,000 pipes and the operator is not told (only the API log) | Send a "limit reached" field and show it | API, then full-stack | Small |
 
 "Badly counted" means off by more than 5%. Measured with YOLO26s on 194 validation photos.
 
@@ -84,7 +84,7 @@ More detail on D1 to D3: [security review](../api/docs/security-review.md).
 
 | When | What | Why |
 |---|---|---|
-| **1. Now** | Merge, A4, A5, A1 | Small, and they prevent lost work or false trust |
+| **1. Now** | Merge, A5, A1 | Small, and they prevent lost work or false trust |
 | **2. While labels are being fixed** | B4, B5, C2, A3 | None of them depends on the labels |
 | **3. After the labels are fixed** | Re-score the models, B3, A2, B6 | The limits and scores mean something only then |
 | **4. Before customers use it** | D1, D3, C6, C7, licence answer | Required for real data |

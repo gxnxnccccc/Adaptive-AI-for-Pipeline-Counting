@@ -127,11 +127,11 @@ The operator removes wrong boxes, adds missed pipes, and enters the final number
 | Field | Required | Rules |
 |---|---|---|
 | `do_number` | yes | Delivery order number, 1 to 64 characters |
-| `actual_amount` | yes | The operator's final total, 0 or more |
+| `actual_amount` | yes | The operator's final number, 0 to 100000. `0` is refused (`422`) when every kept photo failed |
 | `notes` | yes | 1 to 2000 characters |
 | `image_ids` | no | Photos to keep. Left out = all. Photos you leave off the list stop counting |
 | `corrections` | no | One entry per kept photo. **Always send it when the operator edits boxes: it is the training data for the next model** |
-| `corrections[].removed` | no | Positions in `pipes`, from 0. Up to 2000 |
+| `corrections[].removed` | no | Positions in `pipes`, from 0. Up to 3000 |
 | `corrections[].added` | no | New boxes, same format as `box`. Up to 500 |
 
 Response `200`, a **record**:

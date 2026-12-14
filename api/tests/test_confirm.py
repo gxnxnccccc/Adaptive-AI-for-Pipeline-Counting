@@ -271,7 +271,32 @@ def test_corrections_non_finite_box_422(client, repo, bad):
 
 
 def test_removed_may_cover_every_box_the_model_can_return():
-    """DETECTOR_MAX_DET is 2000, so the operator must be able to remove that many."""
+    """DETECTOR_MAX_DET is 3000, so the operator must be able to remove that many."""
     ImageCorrection(image_id="img_1", removed=list(range(settings.detector_max_det)))
     with pytest.raises(ValidationError):
         ImageCorrection(image_id="img_1", removed=list(range(settings.detector_max_det + 1)))
+
+
+@pytest.mark.parametrize(("amount", "status"), [(100_000, 200), (100_001, 422)])
+def test_actual_amount_has_an_upper_limit(client, repo, amount, status):
+    """A huge typo (99999999) blanked the web dashboard."""
+    bid = _upload(client)["batch_id"]
+    assert client.post(f"/api/counts/{bid}/confirm", json={**GOOD, "actual_amount": amount}).status_code == status
+
+
+def test_zero_cannot_be_confirmed_when_every_photo_failed(client, repo):
+    bid = client.post("/api/counts", files=files(("a.txt", b"x", "text/plain"), ("b.txt", b"y", "text/plain"))).json()[
+        "batch_id"
+    ]
+    r = client.post(f"/api/counts/{bid}/confirm", json={**GOOD, "actual_amount": 0})
+    assert r.status_code == 422 and "every photo failed" in r.json()["detail"]
+    assert repo.batches[bid]["status"] == "draft"
+    r = client.post(f"/api/counts/{bid}/confirm", json={**GOOD, "actual_amount": 12})  # counted by hand
+    assert r.status_code == 200 and r.json()["flagged"] is True
+
+
+def test_zero_is_refused_only_for_the_photos_that_are_kept(client, repo):
+    bid = _upload(client)["batch_id"]  # img_1 counted, img_2 failed
+    body = {**GOOD, "actual_amount": 0, "image_ids": ["img_2"]}
+    assert client.post(f"/api/counts/{bid}/confirm", json=body).status_code == 422
+    assert client.post(f"/api/counts/{bid}/confirm", json={**body, "image_ids": ["img_1", "img_2"]}).status_code == 200

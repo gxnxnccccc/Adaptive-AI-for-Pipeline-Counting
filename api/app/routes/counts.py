@@ -11,6 +11,7 @@ from app.repo import (
     InvalidCorrections,
     InvalidImages,
     NotFound,
+    NothingCounted,
     Repo,
     get_repo,
 )
@@ -126,6 +127,9 @@ def confirm_counts(batch_id: str, body: ConfirmRequest, repo: RepoDep):
         raise HTTPException(404, "batch not found") from None
     except AlreadyConfirmed:
         raise HTTPException(409, "batch already confirmed") from None
+    except NothingCounted:
+        msg = "every photo failed, so nothing was counted: enter the number you counted by hand, or upload the photos again"
+        raise HTTPException(422, msg) from None
     except InvalidImages:
         raise HTTPException(422, "image_ids must be a non-empty list of ids from this batch") from None
     except InvalidCorrections as e:

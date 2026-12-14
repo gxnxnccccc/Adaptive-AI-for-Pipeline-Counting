@@ -37,7 +37,7 @@ Environment variables, or `api/.env` (copy `.env.example`). Defaults are in `app
 | `STORE_FORMAT`, `STORE_QUALITY` | `jpeg`, `80` | Re-encoding of stored photos |
 | `DETECTOR` | `mock` | `yolo` needs `MODEL_PATH` and `requirements-model.txt` |
 | `MODEL_PATH` | `models/best.pt` | YOLO weights (not in git). Name, threshold and image size are read from the `.json` next to it |
-| `DETECTOR_CONF`, `DETECTOR_IMGSZ`, `DETECTOR_MAX_DET` | from `best.json`, else `0.45`, `1280`; `2000` | YOLO tuning. Set here, they win over the model's file |
+| `DETECTOR_CONF`, `DETECTOR_IMGSZ`, `DETECTOR_MAX_DET` | from `best.json`, else `0.45`, `1280`; `3000` | YOLO tuning. Set here, they win over the model's file |
 | `OPENCV_IO_MAX_IMAGE_PIXELS` | 100 MP in Docker | Read by OpenCV; must be set before the process starts |
 
 `.env.example` also lists `SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_JWKS_URL`; the API does not read them.
