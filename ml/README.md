@@ -3,6 +3,8 @@
 Produces `models/best.pt` for the API's YOLO path (`DETECTOR=yolo`, see `api/docs/overview.md`).
 Datasets (`datasets/`), runs (`ml/runs/`) and weights are git-ignored: never commit them.
 
+The two best models are backed up on branch `API` in `ml/weights/`, not on `main`. To get them: `git fetch origin API`, then `git restore --source=origin/API --worktree ml/weights`, and copy one to `models/best.pt` with its `.json` to `models/best.json`.
+
 ## Setup (Windows, from the repo root, NVIDIA GPU)
 ```
 py -3.12 -m venv ml/.venv
