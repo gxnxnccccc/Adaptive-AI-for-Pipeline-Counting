@@ -9,6 +9,7 @@ Newest first. Done with Claude Code.
 - **Backup:** YOLO26s and YOLO11s in `ml/weights/` (local paths and git details removed, same boxes on 8 photos); label check zipped to OneDrive. Pushed `525180a`, CI green.
 - **Fixes:** D2 (photos with EXIF or XMP are always re-encoded), C5 (`removed` up to 2,000), D4 (`torch` 2.15.0, `torchvision` 0.29.2). API 505 tests, `api-types.ts` unchanged.
 - **Integration test:** web app in Edge against the real API and model: [report](integration-test.md). Found: dashboard goes blank on a huge amount, a total missing failed photos can be confirmed, silent cap at 2,000, status label says online when degraded.
+- **API fixes from the test:** `actual_amount` max 100,000; `0` refused when every kept photo failed; `DETECTOR_MAX_DET` and `removed` 3,000, Supabase removal in batches of 500 (URL length).
 
 ### Problems found (for the report)
 | Problem | Cause | What happened |

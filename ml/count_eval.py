@@ -23,7 +23,7 @@ def load_split(weights, data: Path, split: str, imgsz: int) -> tuple[list[int], 
     for img in sorted((data / split / "images").iterdir()):
         label = data / split / "labels" / (img.stem + ".txt")
         truth.append(sum(1 for r in label.read_text().splitlines() if r.strip()) if label.exists() else 0)
-        r = model.predict(img, conf=0.05, imgsz=imgsz, max_det=2000, agnostic_nms=True, verbose=False)[0]
+        r = model.predict(img, conf=0.05, imgsz=imgsz, max_det=3000, agnostic_nms=True, verbose=False)[0]
         confs.append(r.boxes.conf.cpu().numpy())
         names.append(img.name)
     print(f"{split}: {len(truth)} photos, {sum(truth)} pipes, imgsz {imgsz}")

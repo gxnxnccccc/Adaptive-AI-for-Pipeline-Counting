@@ -333,3 +333,22 @@ def test_flip_is_the_last_write_and_guarded(sclient, fake):
     assert ("status", "eq", "draft") in filters and ("id", "eq", bid) in filters
     assert all(t != "batches" for _, t, _, _ in fake.writes[:-1])
     assert sum(1 for _, t, _, _ in fake.writes if t == "batches") == 1
+
+
+def test_supabase_zero_is_refused_when_every_photo_failed(sclient, fake):
+    bid = _seed(fake)
+    for i in fake.tables["images"]:
+        i["error"] = "cannot decode image"
+    r = sclient.post(f"/api/counts/{bid}/confirm", json={**GOOD, "actual_amount": 0})
+    assert r.status_code == 422, r.text
+    assert fake.writes == []
+
+
+def test_supabase_removes_many_boxes_in_batches(sclient, fake):
+    """PostgREST puts the positions in the URL: thousands at once are too long for the server."""
+    bid = _seed(fake, counts=(1200,))
+    body = {**GOOD, "corrections": [{"image_id": "img_1", "removed": list(range(1200))}]}
+    assert sclient.post(f"/api/counts/{bid}/confirm", json=body).status_code == 200
+    sizes = [len(v) for _, table, _, filters in fake.writes if table == "pipes" for c, k, v in filters if c == "position"]
+    assert sizes == [500, 500, 200]
+    assert all(p["removed"] for p in fake.tables["pipes"])

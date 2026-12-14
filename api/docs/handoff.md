@@ -12,7 +12,7 @@ When the task needs it: [API contract](../../docs/api-contract.md) and [API guid
 - Not merged into `main` yet. `main` still has the old `Tang/` folders.
 - API 505 tests (1 skipped), entry test 5, demo 121 pass.
 - **Model slot:** `models/best.pt` + `models/best.json` (git-ignored), now YOLO26s at 0.45. New models go in through `ml/promote.py` ([how](../../ml/README.md#put-a-model-in-the-slot)). `/health` lists models as up or down.
-- **Done 2026-12-14:** C1 (a model error costs that photo only), D2 (no location data stored), C5 (remove up to 2,000 boxes), D4 (`torch` pinned). No field changed.
+- **Done 2026-12-14:** C1 (a model error costs that photo only), D2 (no location data stored), C5 (remove up to 2,000 boxes), D4 (`torch` pinned). No field changed. Then, from the integration test: `actual_amount` up to 100,000, no `0` confirm when every photo failed, up to 3,000 pipes per photo (removed 500 at a time).
 - **Backup:** both models in `ml/weights/` (public). Label list and pictures zipped in OneDrive `SPDS-backup/`.
 - **Integration test (web + API, 2026-12-14):** [report](integration-test.md). Two high problems: the dashboard can go blank, and a total that misses photos can be confirmed.
 - **Full-stack team:** [API guide](../../docs/api-guide.md).
@@ -44,7 +44,7 @@ Codes are from [Future improvements](../../docs/FUTURE-IMPROVEMENTS.md).
 5. Tell Tang: the threshold now lives in `best.json`; the v8 model needs its own (`conf` 0.25).
 
 **Claude can start now (nothing above blocks it)**
-1. A4, A5 and A6 (integration test), after I decide the rules below.
+1. A6: a "limit reached" field, only if the full-stack team will show it. A5's partial case would need a Supabase migration (`flagged` is computed by the database).
 2. B4: fairer entry test.
 3. B5: photos of one delivery kept in one split. It changes the splits, so old and new scores can't be compared; do it together with the re-export.
 4. C2: model counts and pipe type. Own branch; the [SQL](../../docs/api-contract.md#planned-migration-model-counts-and-pipe-type-not-applied) goes to Supabase before the code is merged.
@@ -55,9 +55,6 @@ Codes are from [Future improvements](../../docs/FUTURE-IMPROVEMENTS.md).
 3. Three-model voting, once a third model exists (decision 10).
 
 **Questions still open**
-- A4: highest actual amount the API accepts?
-- A5: flag a batch with failed photos, refuse it, or leave it?
-- A6: raise the 2,000 limit (and the removed-boxes limit with it)?
 
 ## Decisions
 1. **Push / CI:** pushing is allowed when I say so. Goal: CI/CD for the whole project, `main` included. Branches get the checks once they contain `main` after the merge.

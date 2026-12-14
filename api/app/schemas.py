@@ -72,7 +72,7 @@ class ImageCorrection(BaseModel):
     # Boxes the operator added -> pipes with source "user_added", confidence null.
     added: Annotated[list[Box], Field(max_length=500)] = []
     # Indexes into that image's `pipes[]` from the upload response (0-based) -> removed = true.
-    removed: Annotated[list[Annotated[int, Field(ge=0)]], Field(max_length=2000)] = []  # = DETECTOR_MAX_DET
+    removed: Annotated[list[Annotated[int, Field(ge=0)]], Field(max_length=3000)] = []  # = DETECTOR_MAX_DET
 
     @field_validator("added")
     @classmethod
@@ -91,7 +91,7 @@ class ImageCorrection(BaseModel):
 
 class ConfirmRequest(BaseModel):
     do_number: Text64  # TODO(contract): DO number format still OPEN, any non-empty text for now
-    actual_amount: int = Field(ge=0)
+    actual_amount: int = Field(ge=0, le=100_000)  # a huge typo blanks the dashboard
     notes: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
     # Kept photos (`img_<n>` ids from the upload response). Omitted = keep all; the rest are marked excluded.
     image_ids: Annotated[list[str], Field(min_length=1, max_length=10)] | None = None
