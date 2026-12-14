@@ -2,9 +2,11 @@ import uuid
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
 from app.config import settings
 from app.main import app
+from app.schemas import ImageCorrection
 from tests.conftest import files, png_stack
 
 GOOD = {"do_number": "DX26030043", "actual_amount": 15, "notes": "two pipes hidden at the back"}
@@ -266,3 +268,10 @@ def test_corrections_non_finite_box_422(client, repo, bad):
     r = client.post(f"/api/counts/{bid}/confirm", content=raw % bad, headers={"content-type": "application/json"})
     assert r.status_code == 422
     assert repo.batches[bid]["status"] == "draft" and all(p["source"] == "model" for p in repo.pipes)
+
+
+def test_removed_may_cover_every_box_the_model_can_return():
+    """DETECTOR_MAX_DET is 2000, so the operator must be able to remove that many."""
+    ImageCorrection(image_id="img_1", removed=list(range(settings.detector_max_det)))
+    with pytest.raises(ValidationError):
+        ImageCorrection(image_id="img_1", removed=list(range(settings.detector_max_det + 1)))
