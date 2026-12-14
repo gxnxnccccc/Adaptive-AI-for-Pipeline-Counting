@@ -73,7 +73,6 @@ photo ──────┼─> model 2 ─┼─> keep a pipe if 2 of 3 found i
 | # | Problem today | Improvement | Team | Size |
 |---|---|---|---|---|
 | **D1** | **No login.** Anyone who can reach the API can read and confirm everything | Supabase login checked by the API. Until then: private network only | API + full-stack | Large |
-| **D2** | Stored photos can keep their GPS position | Always remove it before storing | API | Small |
 | **D3** | No limit on how often someone can call the API | Set it on the server in front of the app | Whoever sets up the server | Small |
 | **D4** | The YOLO image installs whichever `torch` version is newest, so a rebuild can behave differently | Pin the version | API | Small |
 | **D5** | No automatic test opens the app in a browser with the API behind it | One test: upload, correct, confirm, see it in the history | Full-stack | Medium |

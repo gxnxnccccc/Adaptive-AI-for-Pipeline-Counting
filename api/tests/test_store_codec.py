@@ -123,3 +123,35 @@ def test_original_unknown_type_returns_none_ext(data):
 def test_invalid_format_raises(fmt):
     with pytest.raises(ValueError):
         encode_for_storage(b"\xff\xd8\xff", fmt, 80)
+
+
+# ---- location data never reaches the bucket (D2) ----
+
+_XMP_PAYLOAD = b"http://ns.adobe.com/xap/1.0/\x00<x:xmpmeta exif:GPSLatitude='13,45N'/>"
+_XMP = b"\xff\xe1" + (len(_XMP_PAYLOAD) + 2).to_bytes(2, "big") + _XMP_PAYLOAD
+
+
+def _tagged(segment: bytes) -> bytes:
+    """A small JPEG a re-encode cannot shrink (keep rule), carrying `segment`."""
+    small = _encode(_noisy(200, 120, seed=1), ".jpg", [cv2.IMWRITE_JPEG_QUALITY, 10])
+    return small[:2] + segment + small[2:]
+
+
+@pytest.mark.parametrize("fmt", ["jpeg", "webp", "original"])
+@pytest.mark.parametrize("segment", [_APP1, _XMP], ids=["exif", "xmp"])
+def test_metadata_is_removed_even_when_the_copy_is_bigger(fmt, segment):
+    data = _tagged(segment)
+    out, ext = encode_for_storage(data, fmt, 80)
+    assert ext == {"jpeg": "jpg", "webp": "webp", "original": "jpg"}[fmt]
+    assert not _has_exif(out) and b"GPSLatitude" not in out
+    assert _size(out) == (200, 120)
+
+
+def test_removing_exif_keeps_the_photo_upright():
+    """Orientation 6 (phone held upright): the stored pixels are turned, so the boxes still match."""
+    ifd = b"\x01\x00" + b"\x12\x01\x03\x00\x01\x00\x00\x00\x06\x00\x00\x00" + b"\x00" * 4
+    payload = b"Exif\x00\x00II*\x00\x08\x00\x00\x00" + ifd
+    data = _tagged(b"\xff\xe1" + (len(payload) + 2).to_bytes(2, "big") + payload)
+    out, _ = encode_for_storage(data, "jpeg", 80)
+    assert not _has_exif(out)
+    assert _size(out) == (120, 200)
