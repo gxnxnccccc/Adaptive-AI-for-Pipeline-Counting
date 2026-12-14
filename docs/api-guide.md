@@ -131,7 +131,7 @@ The operator removes wrong boxes, adds missed pipes, and enters the final number
 | `notes` | yes | 1 to 2000 characters |
 | `image_ids` | no | Photos to keep. Left out = all. Photos you leave off the list stop counting |
 | `corrections` | no | One entry per kept photo. **Always send it when the operator edits boxes: it is the training data for the next model** |
-| `corrections[].removed` | no | Positions in `pipes`, from 0. Up to 1000 |
+| `corrections[].removed` | no | Positions in `pipes`, from 0. Up to 2000 |
 | `corrections[].added` | no | New boxes, same format as `box`. Up to 500 |
 
 Response `200`, a **record**:

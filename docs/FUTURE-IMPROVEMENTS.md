@@ -64,7 +64,6 @@ photo ──────┼─> model 2 ─┼─> keep a pipe if 2 of 3 found i
 | **C2** | We don't save which model counted a photo, or the type of each pipe | Apply the [planned migration](api-contract.md#planned-migration-model-counts-and-pipe-type-not-applied) to Supabase, **then** merge the code | API | Medium |
 | **C3** | The batch total adds up every photo, and the rule is one photo per stack (decided 2026-12-14). The app does not say so | Say it on the upload screen | Full-stack | Small |
 | **C4** | The daily chart loads every batch of the period. Supabase returns at most 1,000 rows by default, so a busy month may show too little. Not checked on our project | Let the database count per day | API | Small |
-| **C5** | Operators can remove at most 1,000 boxes per photo, but the model can return 2,000 | Raise the limit to match | API | Small |
 | **C6** | Drafts and photos are kept forever | Agree how long to keep them, then delete automatically | API + company | Medium |
 | **C7** | This version with the real model has not run against Supabase | Run `api/scripts/smoke.ps1` with the keys before the first real use | API | Small |
 

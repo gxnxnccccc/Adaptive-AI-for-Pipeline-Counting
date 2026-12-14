@@ -72,7 +72,7 @@ class ImageCorrection(BaseModel):
     # Boxes the operator added -> pipes with source "user_added", confidence null.
     added: Annotated[list[Box], Field(max_length=500)] = []
     # Indexes into that image's `pipes[]` from the upload response (0-based) -> removed = true.
-    removed: Annotated[list[Annotated[int, Field(ge=0)]], Field(max_length=1000)] = []
+    removed: Annotated[list[Annotated[int, Field(ge=0)]], Field(max_length=2000)] = []  # = DETECTOR_MAX_DET
 
     @field_validator("added")
     @classmethod

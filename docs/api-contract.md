@@ -79,7 +79,7 @@ Body (JSON):
 - 200 -> one **record** (shape below), status `confirmed`. 404 unknown batch (also a non-uuid id), 409 already confirmed, 422 empty DO/notes or negative amount.
 - `corrections` (optional, max 10 entries, one per photo): per-box edits from the Result page, saved as training data. Omitted or `[]` = nothing changes.
   - `image_id`: an `img_<n>` id of a **kept** photo. `added` and `removed` both default to `[]`.
-  - `removed`: pipe indexes (0-based, see upload response) -> that pipe row gets `removed = true`. Max 1000, no duplicates, each < that photo's `count`.
+  - `removed`: pipe indexes (0-based, see upload response) -> that pipe row gets `removed = true`. Max 2000, no duplicates, each < that photo's `count`.
   - `added`: boxes `[x, y, w, h]` (same format as model boxes, format OPEN; numbers may be decimals, must be finite, `w`/`h` > 0). Each -> new pipe row `source = "user_added"`, `confidence = null` (the operator is not a model score), `removed = false`, `position = null`. Max 500 per photo.
   - 422 if: unknown or not-kept `image_id`, duplicate `image_id` entries, index out of range or duplicated, box not 4 finite numbers or `w`/`h` <= 0, over the size limits. Everything is checked before anything is written.
   - Corrections do **not** change `actual_amount` (what the operator typed) or `model_total` (model count of kept photos).
