@@ -1,7 +1,7 @@
 # ml: training the pipe detector
 
 Produces `models/best.pt` for the API's YOLO path (`DETECTOR=yolo`, see `api/docs/overview.md`).
-Datasets (`datasets/`), runs (`ml/runs/`) and weights are git-ignored: never commit them.
+Datasets (`datasets/`), runs (`ml/runs/`) and weights are git-ignored: never commit them. The one exception is `ml/weights/`, the backup of the two best models.
 
 ## Setup (Windows, from the repo root, NVIDIA GPU)
 ```
@@ -32,6 +32,15 @@ ml/.venv/Scripts/python ml/count_eval.py ml/runs/yolo26s-1280/weights/best.pt da
 ml/.venv/Scripts/python ml/count_eval.py ml/runs/yolo26s-1280/weights/best.pt datasets/v9-prep test --conf <best on valid>
 ```
 Choose the threshold on `valid`, report `test` once.
+
+## Get the trained models
+`ml/weights/` holds `yolo26s-1280` (in use) and `yolo11s-1280`, each with its `.json` settings. To run the real model, from the repo root:
+```
+mkdir -p models
+cp ml/weights/yolo26s-1280.pt models/best.pt
+cp ml/weights/yolo26s-1280.json models/best.json
+```
+The files were trained with Ultralytics (AGPL-3.0).
 
 ## Put a model in the slot
 The API runs whatever is in `models/`: `best.pt` (weights) and `best.json` (its settings):
