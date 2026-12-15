@@ -9,7 +9,7 @@ Rule of thumb: boring, free, well-documented tools. The innovation goes in the c
                            \               /
                 REST + JSON (HTTPS), types generated from OpenAPI
                                   |
-                          [FastAPI (Tang)] --> detector adapter --> mock now / ML model later
+                          [FastAPI (Tang)] --> detector adapter --> YOLO (launcher) / mock (tests, Docker)
                                   |  (service key, server only)
                     ┌─────────────┴──────────────┐
            [Supabase Postgres]           [Supabase Storage]
@@ -33,7 +33,7 @@ Apps never talk to Supabase directly for writes. Everything goes through FastAPI
 | DB + storage | **Supabase** (Postgres + Storage), `supabase-py` from FastAPI | one service, real SQL for the report, dashboard to show the professor, MCP connector for Claude Code | Firebase |
 | Shared types | `openapi-typescript` from FastAPI's `/openapi.json` | web + RN can't drift from the API | hand-written |
 | Mock detector | OpenCV `HoughCircles` in `api/app/detector.py` | real-ish circles from real photos = a working baseline; ML model replaces it later | random fake data |
-| Real detector (YOLO) | `ultralytics-opencv-headless` 8.4.x + torch 2.15 CPU (AGPL-3.0) in a separate `api/requirements-model.txt`; launcher/local only, installed by `demo/spds_live.py` when `models/best.pt` exists (`DETECTOR=yolo`); NOT in `requirements.txt` / Docker / tests (mock there). Launcher sets `YOLO_OFFLINE=1` (no Ultralytics usage events / Sentry) | team's YOLO11s model; headless variant so it does not replace the API's `opencv-python-headless` cv2; AGPL OK for the capstone, company rollout needs compliance or a licence | plain `ultralytics` (pulls `opencv-python`) |
+| Real detector (YOLO) | Model: YOLO11s `models/best.pt` (Game's Drive "v8", gitignored, sha256 in `decisions.md` 2026-12-10). `ultralytics-opencv-headless` 8.4.x + torch 2.15 CPU (AGPL-3.0) in a separate `api/requirements-model.txt`; launcher/local only, installed by `demo/spds_live.py` when `models/best.pt` exists (`DETECTOR=yolo`); NOT in `requirements.txt` / Docker / tests (mock there). Settings: `DETECTOR_CONF` 0.25, `DETECTOR_IMGSZ` 1280, `DETECTOR_MAX_DET` 1000, `agnostic_nms`. Launcher sets `YOLO_OFFLINE=1` (no Ultralytics usage events / Sentry). Live with Supabase since 2026-12-15 (YOLO plan Task 6) | team's YOLO11s model; headless variant so it does not replace the API's `opencv-python-headless` cv2; AGPL OK for the capstone, company rollout needs compliance or a licence | plain `ultralytics` (pulls `opencv-python`) |
 | Server compression | OpenCV (already a dependency, no Pillow) re-encode in `api/app/store_codec.py`: `STORE_FORMAT` jpeg (default) / webp / original, `STORE_QUALITY` 80; keep rule if not smaller | P5, measurable, no new dependency | Pillow -> WebP |
 | Quality proof (P5) | SSIM + PSNR with numpy + OpenCV (`api/scripts/compression_benchmark.py`), original vs compressed | numbers for the report, no scikit-image | visual check |
 | Docker Compose | `docker-compose.yml`: `api` + `web` services | a friend runs the whole demo with one command, no keys (API uses `DEMO_MEMORY`) | run uvicorn + npm by hand |
@@ -86,4 +86,4 @@ Rules:
 ## 7. Open
 - Supabase project owner + who gets dashboard access (Tang / Hymn)
 - Guy's RN app calls the same FastAPI? (assumed yes)
-- Where the real model runs (inside FastAPI, or a separate ML service)
+- ~~Where the real model runs (inside FastAPI, or a separate ML service)~~ For now inside FastAPI, in-process behind the detector adapter (YOLO plan, live 2026-12-15); a separate ML service or GPU = backlog
