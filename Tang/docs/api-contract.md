@@ -119,14 +119,15 @@ Dashboard charts. `days` 1-31 (default 7), else 422. Same 503 as other endpoints
 ## Field status
 | Field | Status | Question for ML team |
 |---|---|---|
-| box format | OPEN | pixels or normalized 0-1? [x,y,w,h] or [x1,y1,x2,y2]? |
+| box format | CONFIRMED 2026-12-15 (YOLO plan Task 6 live check) | pixels of the original image, `[x,y,w,h]` ints (the adapter converts YOLO xyxy, clamps to the image). Was: pixels or normalized 0-1? [x,y,w,h] or [x1,y1,x2,y2]? |
 | confidence | CONFIRMED 2026-12-11 | 0-1 (YOLO conf, rounded to 2 dp). With `DETECTOR=yolo` the cut-off is `DETECTOR_CONF` = 0.25 (passed as `conf` to predict; Tang "Keep 0.25" after the Task 4 sweep, `docs/benchmarks/yolo-conf.md`); set by us, not by the ML team. The mock detector does not use it |
-| crop_box | OPEN | does the model give it, or do we compute it from pipe boxes? |
-| circles vs boxes | OPEN | OpenCV HoughCircles gives (cx, cy, r), YOLO gives boxes. Which one? |
-| speed | OPEN | seconds per image on the server? |
-| method | OPEN | OpenCV or YOLO, decided by ML team |
+| crop_box | CONFIRMED 2026-12-15 | computed by the API from the pipe boxes (union); the model gives none. `null` when there are no pipes |
+| circles vs boxes | CONFIRMED 2026-12-15 | boxes (YOLO detect) |
+| speed | OPEN (measured, no agreed target) | measured on Tang's CPU laptop at imgsz 1280: first request ~2-3 s (model load; 10 s once on battery), warm ~0.33-0.50 s/image (YOLO plan model comparison 2026-12-11). Target per image still to agree with Game/Opor |
+| method | CONFIRMED 2026-12-15 | YOLO11s `best.pt` (Game's Drive "v8") via `DETECTOR=yolo` (launcher, when `models/best.pt` exists); mock (OpenCV HoughCircles) kept for tests / Docker. Chosen by us with Tang (YOLO plan D1-D6), not set by the ML team |
+| classes | OPEN | the model has 4 classes (`c`, `circular pipe`, `no hole pipe`, `rectagular pipe`); today all 4 are counted (`agnostic_nms`, D6). Which count as a pipe, and what is class `c`? -> ask Game. Per-pipe `label` is returned but not stored |
 
-Low-confidence threshold for "review this pipe" highlight: **OPEN** (record the agreed number here).
+Low-confidence threshold for "review this pipe" highlight: **OPEN** (record the agreed number here). Today `web/src/lib/detection.ts` `LOW_CONFIDENCE = 0.5`; with the real model at cut-off 0.25, live pipes between 0.25 and 0.5 exist (min 0.28 in the 2026-12-15 live check), so the highlight can fire, but it was not checked by eye.
 
 Client-side quality thresholds (`web/src/lib/quality.ts`): **OPEN**, tune on real yard photos. Measured on a copy downscaled to 512px long side: `DARK_LUMA = 60` (mean Rec.601 luma below = dark), `BRIGHT_LUMA = 200` (above = bright), `BLUR_VARIANCE = 100` (3x3 Laplacian variance below = blurry). Upload compression (`web/src/lib/compress.ts`): long side 2048px, JPEG quality 0.8. If re-encoding is not smaller, the original file is uploaded as-is (may exceed 2048 px).
 

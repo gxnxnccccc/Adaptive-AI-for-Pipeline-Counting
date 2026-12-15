@@ -4,7 +4,7 @@ Sources: Pipe_Detector_App_Documentation_Capstone.pdf, "Update งานเพ�
 
 ## Core (from project doc)
 - [x] Capture or upload photos of steel pipe stacks (= demo item 1 PASS 2026-11-09; ticked 2026-12-01; C4 phone run (`plans/phone-run.md`, real phone camera photos, phone on Wi-Fi -> "SPDS phone" on the PC, storage = supabase "Capstone"): 2026-12-07 home Wi-Fi, batch `2199af71-6af1-4700-a9f0-01ccd2801cbd` DO5646473 confirmed, 4 phone photos, 4 stored, 0 errors, 38/38; 2026-12-08 campus Wi-Fi, batch `c9f595e1-b0d8-4836-b64d-baf2df7f5439` DO5746464 confirmed, 2 phone photos, 2 stored, 1 excluded at review, 7 submitted; SQL verified. Native camera via the file picker; in-app live camera needs HTTPS)
-- [x] Show detection + count result (mock detector; = demo items 2 + 3 PASS 2026-11-09; ticked 2026-12-01)
+- [x] Show detection + count result (mock detector; = demo items 2 + 3 PASS 2026-11-09; ticked 2026-12-01; real YOLO model live 2026-12-15, see Backlog "Real model integration")
 - [x] User confirms and submits (`POST /api/counts/{batch_id}/confirm` + Result page; = demo item 5 PASS 2026-11-09 in memory mode; also works against real Supabase (live smoke 2026-12-01); ticked 2026-12-01; web flow live check 2026-12-03 (C3, browser, launcher API :8001, storage = supabase "Capstone"): upload 2 generated photos -> 1 removed + 1 added -> Submit DO WEB-SMOKE-0312 -> confirm 200, second confirm 409, history and Dashboard show confirmed 37/37 variance 0, SQL rows match; test batch deleted after. Not covered: real camera photos, real model, phone app. C4 2026-12-07/08: confirm + submit from a real phone browser on real Supabase, batches `2199af71` + `c9f595e1` confirmed (see line 1). Not covered now: real model, RN app, adding a box from the phone (proven on the PC in C3 and by the 2026-12-10 live smoke), HTTPS live camera. Phone run 2026-12-10 (C7, DO66862658357): 1 box removed on the phone, confirm saved 19 of model 20, flagged; SQL verified)
 - [ ] Send data to backend / company DB over REST (JSON, HTTPS) (REST to own API works, live Supabase passed 2026-12-01; C4 2026-12-07/08: a real phone sent photos + confirm over plain http on the LAN (Vite dev proxy -> API on the PC's localhost) to Supabase "Capstone", batches `2199af71` + `c9f595e1`; company DB and HTTPS not done)
 
@@ -30,7 +30,8 @@ All 7 demo items working with the mock detector (2026-11-09); 2026-12-01: main's
 UI: 4-page dark UI (Login, Processing, Result, Dashboard) complete and verified against mocked API on 2026-11-09; remaining: ~~apply Supabase migrations~~ (done 2026-12-01), keys, manual end-to-end on real DB, demo-room checks (projector contrast, offline fonts).
 
 ## Backlog (after 30 Nov)
-- Real model integration, push to company DB, auth, panorama, ~~SSIM/PSNR benchmark report~~ (done 2026-12-11, C6, see P5), usability test
+- [x] Real model integration (done 2026-12-15, plan `yolo-detector`, all 6 tasks; tasks 1-5 tester + reviewer PASS, task 6 = Tang's live check: YOLO11s `best.pt` v8 behind the detector adapter, `DETECTOR=yolo` via the launcher, conf 0.25, imgsz 1280, mock kept for tests/Docker. Live check 2026-12-15 on `main` against Supabase "Capstone": 2 batches confirmed with the real model (3 photos 36 / 419 / 745 = 1200, conf 0.28-0.94; 1 photo with 1 box removed + 1 added, actual 36), SQL verified by the orchestrator. Limits: counts checked by hand on 2 photos only (Task 4); which of the 4 classes count = OPEN with Game; web 0.5 highlight not checked by eye)
+- Push to company DB, auth, panorama, ~~SSIM/PSNR benchmark report~~ (done 2026-12-11, C6, see P5), usability test
 - Image storage, known limits (plan `image-storage`, 2026-12-02):
   - No auth on `GET /api/counts/{batch_id}/images`: anyone who can reach the API can get the photo URLs
   - Non-web clients can send full-size originals, possibly with EXIF (with the default `STORE_FORMAT=jpeg` the server re-encode drops EXIF; it is kept only when the keep rule stores the received bytes or with `STORE_FORMAT=original`): tell Guy to compress in the RN app
@@ -47,3 +48,6 @@ UI: 4-page dark UI (Login, Processing, Result, Dashboard) complete and verified 
 - YOLO follow-ups (plan `yolo-detector` Task 5, 2026-12-11; ideas only, no plan yet):
   - Show the `max_det` cap warning in the app (today only a server WARNING log when raw YOLO boxes >= `DETECTOR_MAX_DET`); needs an API contract change (new response field)
   - Launcher: reject an invalid `DETECTOR` value (e.g. "foo") at once instead of after the ~90 s wait
+- YOLO follow-ups (plan `yolo-detector` Task 6 live check, 2026-12-15; ideas / checks only, no plan yet):
+  - Web: check by eye that the `LOW_CONFIDENCE` 0.5 "review this pipe" highlight shows on real-model pipes at 0.25-0.5 (they exist, min 0.28); agree the number (api-contract OPEN)
+  - API: optional retry on 5xx from Supabase (a Supabase restart gave 526/544 once, problem log 2026-12-15)
