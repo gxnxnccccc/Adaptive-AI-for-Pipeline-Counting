@@ -130,15 +130,15 @@ Dashboard charts. `days` 1-31 (default 7), else 422. Same 503 as other endpoints
 ## Field status
 | Field | Status | Question for ML team |
 |---|---|---|
-| box format | implemented (YOLO adapter, 2026-12-12) | `[x, y, w, h]` in pixels of the uploaded image, top-left origin, integers |
-| confidence | implemented | 0-1, rounded to 2 decimals. The threshold belongs to the model (`best.json`, see `GET /health`); 0.45 for YOLO26s, the lowest counting error on the valid split |
-| crop_box | implemented | computed by the API: the union of all pipe boxes (`null` with no pipes) |
-| circles vs boxes | implemented | boxes |
-| label | implemented, optional | model class name: `c-shape pipe`, `circular pipe`, `no hole pipe`, `rectangular pipe`. Every class is counted. The mock sends none |
-| speed | measured 2026-12-13 | about 0.4 s per photo on a laptop CPU: a 3-photo upload of 1280x1280 photos is p50 1.24 s, p95 1.56 s locally and p50 1.26 s in the YOLO Docker image (memory storage, `api/scripts/latency.py`, 10 runs). Full-size phone photos not measured this way |
-| method | implemented, sign-off by ML team | YOLO (Ultralytics), trained in `ml/` |
+| box format | CONFIRMED 2026-12-15 (live check), implemented | `[x, y, w, h]` integers in pixels of the uploaded image, top-left origin (the adapter converts YOLO xyxy and clamps to the image) |
+| confidence | CONFIRMED, implemented | 0-1, rounded to 2 decimals. The cut-off belongs to the model: its `best.json` (shown in `GET /health`), else `DETECTOR_CONF`. 0.45 for YOLO26s (lowest counting error on the valid split); 0.25 for YOLO11s v8 (Tang's hand-count sweep 2026-12-11, `docs/benchmarks/yolo-conf.md`) |
+| crop_box | CONFIRMED 2026-12-15, implemented | computed by the API: the union of all pipe boxes (`null` with no pipes); the model gives none |
+| circles vs boxes | CONFIRMED 2026-12-15 | boxes (YOLO detect) |
+| label | implemented, optional | model class name: `c-shape pipe`, `circular pipe`, `no hole pipe`, `rectangular pipe` (YOLO11s v8 spells them `c`, `rectagular pipe`). Every class is counted. Returned but not stored in the database. The mock sends none |
+| speed | measured, no agreed target | about 0.4 s per photo on a laptop CPU: a 3-photo upload of 1280x1280 photos is p50 1.24 s, p95 1.56 s locally and p50 1.26 s in the YOLO Docker image (`api/scripts/latency.py`, 10 runs). YOLO11s v8 at imgsz 1280: first request ~2-3 s (model load), then ~0.33-0.50 s per photo |
+| method | implemented, sign-off by ML team | YOLO (Ultralytics), whatever `models/best.pt` + `best.json` hold (trained in `ml/`). Live-checked 2026-12-15 with YOLO11s v8; mock (OpenCV HoughCircles) kept for tests and Docker without weights |
 
-Low-confidence threshold for "review this pipe" highlight: **OPEN** (record the agreed number here).
+Low-confidence threshold for "review this pipe" highlight: **OPEN** (record the agreed number here). Today `web/src/lib/detection.ts` `LOW_CONFIDENCE = 0.5`; with the real model at cut-off 0.25, live pipes between 0.25 and 0.5 exist (min 0.28 in the 2026-12-15 live check), so the highlight can fire, but it was not checked by eye.
 
 Client-side quality thresholds (`web/src/lib/quality.ts`): **OPEN**, tune on real yard photos. Measured on a copy downscaled to 512px long side: `DARK_LUMA = 60` (mean Rec.601 luma below = dark), `BRIGHT_LUMA = 200` (above = bright), `BLUR_VARIANCE = 100` (3x3 Laplacian variance below = blurry). Upload compression (`web/src/lib/compress.ts`): long side 2048px, JPEG quality 0.8. If re-encoding is not smaller, the original file is uploaded as-is (may exceed 2048 px).
 
