@@ -1,0 +1,3 @@
+# Training only. Install CUDA torch first (see ml/README.md), then this file.
+# Same range as api/requirements-model.txt so a trained model loads in the API exactly as tested.
+ultralytics>=8.4,<8.5
