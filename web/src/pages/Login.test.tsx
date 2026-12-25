@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { getHealth } from '@/lib/api'
 import { AuthProvider } from '@/lib/auth'
+import { setLang } from '@/lib/i18n'
 import Login from './Login'
 
 vi.mock('@/lib/api', () => ({ getHealth: vi.fn() }))
@@ -25,26 +26,28 @@ function renderLogin() {
     </MemoryRouter>,
   )
 }
-const idField = () => screen.getByLabelText(/รหัสพนักงาน/)
-const pwField = () => screen.getByLabelText(/^รหัสผ่าน/)
-const signInBtn = () => screen.getByRole('button', { name: /เข้าสู่ระบบ.*Sign in/ })
+// This file runs in English: every query below targets English text only.
+const idField = () => screen.getByLabelText(/Operator ID/)
+const pwField = () => screen.getByLabelText(/\bPassword$/)
+const signInBtn = () => screen.getByRole('button', { name: /Sign in/ })
 // A correct login first plays the crew's jump (WELCOME_MS), then opens /processing.
 const landsOnProcessing = () => waitFor(() => expect(screen.getByTestId('path')).toHaveTextContent('/processing'), { timeout: 3000 })
 const eye = () => screen.getByRole('button', { name: /password/ })
 
 beforeEach(() => {
+  setLang('en')
   localStorage.clear()
   sessionStorage.clear()
   health.mockReset().mockResolvedValue(true)
 })
 
 describe('Login', () => {
-  it('labels are Thai + English', async () => {
+  it('labels (English)', async () => {
     renderLogin()
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/เข้าสู่ระบบ.*Sign in/)
-    expect(idField()).toBe(screen.getByLabelText(/Operator ID/))
-    expect(pwField()).toBe(screen.getByLabelText(/^รหัสผ่าน.*Password/))
-    expect(screen.getByRole('checkbox', { name: /จดจำการเข้าสู่ระบบ.*Keep me signed in/ })).toBeChecked()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/Sign in/)
+    expect(idField()).toHaveAttribute('id', 'login-op')
+    expect(pwField()).toHaveAttribute('id', 'login-pw')
+    expect(screen.getByRole('checkbox', { name: /Keep me signed in/ })).toBeChecked()
     expect(screen.getByText(/Demo login, not real security/)).toBeInTheDocument()
     expect(screen.getByText('spds')).toBeInTheDocument() // demo password shown on the card
     expect(screen.getByTestId('headline')).toHaveTextContent(/^Adaptive AI for Pipeline Counting$/)
@@ -101,7 +104,7 @@ describe('Login', () => {
     // Not signed in yet: login() remounts the app (session keyed by operator), which would cut the jump short.
     expect(localStorage.getItem('spds.operator')).toBeNull()
     expect(screen.getByTestId('crew')).toHaveAttribute('data-mood', 'happy')
-    expect(screen.getByRole('button', { name: /ยินดีต้อนรับ.*Welcome/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Welcome/ })).toBeInTheDocument()
     expect(screen.getByTestId('welcome-status')).toHaveTextContent('Welcome')
     expect(screen.getByTestId('path')).toHaveTextContent('/login')
     await landsOnProcessing()
@@ -162,7 +165,7 @@ describe('Login', () => {
     health.mockResolvedValue(false)
     const user = userEvent.setup()
     renderLogin()
-    const again = await screen.findByRole('button', { name: /ตรวจสอบอีกครั้ง.*Check again/ })
+    const again = await screen.findByRole('button', { name: /Check again/ })
     expect(health).toHaveBeenCalledTimes(1)
 
     let resolve!: (ok: boolean) => void
@@ -222,7 +225,7 @@ describe('Login', () => {
     renderLogin()
     await user.click(pwField())
     await user.keyboard('{CapsLock}a')
-    expect(screen.getByTestId('caps-lock')).toHaveTextContent(/Caps Lock เปิดอยู่.*Caps Lock is on/)
+    expect(screen.getByTestId('caps-lock')).toHaveTextContent(/Caps Lock is on/)
     expect(pwField()).toHaveAttribute('aria-describedby', 'login-pw-caps')
     await user.keyboard('{CapsLock}b')
     expect(screen.queryByTestId('caps-lock')).not.toBeInTheDocument()

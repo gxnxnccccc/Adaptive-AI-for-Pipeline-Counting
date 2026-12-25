@@ -23,7 +23,7 @@ import {
   type Point,
 } from '@/lib/corrections'
 import { useDetectionSession, type SessionPhoto } from '@/lib/detection-session'
-import { bi, t, type Pair } from '@/lib/i18n'
+import { bi, t, tx, useLang, type Pair } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { MAX_ZOOM, nextScale, zoomAt, zoomToBox, zoomedViewBox, type Zoom } from '@/lib/zoom'
 
@@ -49,15 +49,6 @@ function applyPick(p: SessionPhoto, e: PhotoEdits, pt: Point): PhotoEdits {
 }
 
 const baseName = (name: string) => name.replace(/\.[^.]+$/, '')
-
-function Bi({ p, className }: { p: Pair; className?: string }) {
-  return (
-    <span className={cn('flex flex-col leading-tight', className)}>
-      <span>{p.th}</span>
-      <span className="text-xs font-normal text-tx-3">{p.en}</span>
-    </span>
-  )
-}
 
 // Keyboard shortcuts by physical key (e.code), so they also work on the Thai layout (Z types "ผ" there).
 // Ignored while typing in a field or with Ctrl/⌘/Alt held (Ctrl+Z in the notes box stays the browser's own undo).
@@ -107,7 +98,9 @@ export default function Result() {
   // Zoom + "next box to check" belong to one photo in one view: both reset when either changes.
   const [zoom, setZoom] = useState<Zoom | null>(null)
   const [current, setCurrent] = useState<number | null>(null)
-  const [msg, setMsg] = useState<{ text: string; err?: boolean } | null>(null)
+  const lang = useLang()
+  // A Pair is turned into text when drawn (follows a language switch); a string is an error message.
+  const [msg, setMsg] = useState<{ text: Pair | string; err?: boolean } | null>(null)
   // Submit in flight: the viewer and its actions are locked.
   const [locked, setLocked] = useState(false)
   const urls = useUploadUrls(photos)
@@ -202,7 +195,7 @@ export default function Result() {
     try {
       const file = `${baseName(name)}_result.png`
       downloadBlob(await renderAnnotatedPng(p.upload, p.result.pipes, e), file)
-      setMsg({ text: bi(t.downloaded(file)) })
+      setMsg({ text: t.downloaded(file) })
     } catch (err) {
       setMsg({ text: err instanceof Error ? err.message : String(err), err: true })
     }
@@ -210,7 +203,7 @@ export default function Result() {
 
   function saveOriginal() {
     downloadBlob(p.original, name)
-    setMsg({ text: bi(t.downloaded(name)) })
+    setMsg({ text: t.downloaded(name) })
   }
 
   function remove() {
@@ -218,7 +211,7 @@ export default function Result() {
     removePhoto(p.id)
     setSelectedId(next?.id ?? null)
     resetZoom()
-    setMsg({ text: bi(t.photoRemoved) })
+    setMsg({ text: t.photoRemoved })
   }
 
   return (
@@ -240,7 +233,7 @@ export default function Result() {
                 className="flex items-baseline gap-1.5 rounded-control border border-line bg-bg px-3 py-0.5"
               >
                 <b className="font-mono text-[28px] leading-[1.15] tabular-nums">{count}</b>
-                <Bi p={t.pipesUnit} />
+                <span className="leading-tight">{tx(t.pipesUnit)}</span>
               </span>
             )}
             {!failed && toCheck > 0 && (
@@ -252,14 +245,19 @@ export default function Result() {
                 className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border border-warn/40 bg-warn/12 px-3 text-[13px] font-semibold text-warn hover:bg-warn/20 aria-pressed:border-warn aria-pressed:bg-warn aria-pressed:text-surface"
               >
                 <TriangleAlert aria-hidden="true" className="size-4" />
-                <span>
-                  {t.toCheck.th} <span className="font-mono">{toCheck}</span>
-                </span>
-                <span className="text-xs font-normal opacity-85">{t.toCheck.en}</span>
+                {/* th: "ควรตรวจ 3", en: "3 to check, this photo" */}
+                {lang === 'th' ? (
+                  <span>
+                    {tx(t.toCheck)} <span className="font-mono">{toCheck}</span>
+                  </span>
+                ) : (
+                  <span>
+                    <span className="font-mono">{toCheck}</span> {tx(t.toCheck)}
+                  </span>
+                )}
                 <span className="ml-0.5 flex items-center gap-1 border-l border-current/40 pl-2 text-xs">
                   <Eye aria-hidden="true" className="size-3.5" />
-                  <span className="font-semibold">{t.onlyToCheck.th}</span>
-                  <span className="font-normal opacity-85">{t.onlyToCheck.en}</span>
+                  <span className="font-semibold">{tx(t.onlyToCheck)}</span>
                 </span>
               </button>
             )}
@@ -275,8 +273,7 @@ export default function Result() {
                   className="group flex min-h-11 cursor-pointer items-center gap-2 rounded-[9px] px-2 text-sm font-semibold text-tx-2 aria-pressed:bg-raised aria-pressed:text-tx aria-pressed:shadow-[inset_0_0_0_1px_var(--color-line-2)] sm:px-3"
                 >
                   <Icon aria-hidden="true" className="size-4 group-aria-pressed:text-accent" />
-                  <span>{text.th}</span>
-                  <span className="sr-only text-xs font-normal text-tx-3 sm:not-sr-only">{text.en}</span>
+                  <span>{tx(text)}</span>
                 </button>
               ))}
             </div>
@@ -353,7 +350,7 @@ export default function Result() {
                 <FileX aria-hidden="true" className="size-8" />
               </span>
               <h3 className="text-lg font-bold">
-                <Bi p={t.failTitle} />
+                {tx(t.failTitle)}
               </h3>
               <p className="max-w-[420px] text-sm text-tx-2">
                 {p.result.error} · {bi(t.notCounted)}
@@ -368,13 +365,12 @@ export default function Result() {
           {!failed && (
             <p className="flex min-w-[220px] flex-1 items-start gap-2 text-[15px] font-semibold">
               <Info aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-accent" />
-              <Bi p={t.tapHelp} />
+              <span className="leading-tight">{tx(t.tapHelp)}</span>
             </p>
           )}
           <Button variant="secondary" disabled={!canUndo} onClick={() => setEdits(p.id, undo(e))}>
             <Undo2 aria-hidden="true" className="size-5" />
-            <span>{t.undo.th}</span>
-            <span className="text-xs font-normal text-tx-3">{t.undo.en}</span>
+            <span>{tx(t.undo)}</span>
           </Button>
         </div>
         {!failed && (
@@ -416,18 +412,18 @@ export default function Result() {
         <div className="flex flex-wrap gap-2 px-4 py-3">
           <Button variant="secondary" className="max-sm:flex-[1_1_140px]" disabled={locked} onClick={saveOriginal}>
             <Download aria-hidden="true" className="size-5" />
-            <Bi p={t.vwSaveOriginal} />
+            <span>{tx(t.vwSaveOriginal)}</span>
           </Button>
           <Button variant="secondary" className="max-sm:flex-[1_1_140px]" disabled={locked || failed} onClick={saveResult}>
             <Download aria-hidden="true" className="size-5" />
-            <Bi p={t.vwSaveResult} />
+            <span>{tx(t.vwSaveResult)}</span>
           </Button>
           <Button variant="danger" className="max-sm:flex-[1_1_140px] sm:ml-auto" disabled={locked || photos.length < 2} onClick={remove}>
             <Trash2 aria-hidden="true" className="size-5" />
-            <Bi p={t.vwRemovePhoto} />
+            <span>{tx(t.vwRemovePhoto)}</span>
           </Button>
           <span role="status" className={cn('basis-full text-[13px] empty:hidden', msg?.err ? 'text-err' : 'text-ok')}>
-            {msg?.text}
+            {msg && tx(msg.text)}
           </span>
         </div>
       </Card>

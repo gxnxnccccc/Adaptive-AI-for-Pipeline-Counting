@@ -1,8 +1,10 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { setLang } from '@/lib/i18n'
 import PhotoTips from './PhotoTips'
 
+beforeEach(() => setLang('en')) // this file queries English only
 afterEach(() => vi.unstubAllGlobals())
 
 const wide = (matches: boolean) => vi.stubGlobal('matchMedia', () => ({ matches, addEventListener() {}, removeEventListener() {} }))
@@ -17,8 +19,8 @@ it('phone: starts closed; tap opens 1 good + 3 bad examples and the 3 rules, tap
 
   await user.click(toggle)
   expect(toggle).toHaveAttribute('aria-expanded', 'true')
-  expect(screen.getByTestId('tip-good')).toHaveTextContent(/ควรทำ · Do: /)
-  for (const bad of ['angle', 'dark', 'blocked']) expect(screen.getByTestId(`tip-${bad}`)).toHaveTextContent(/ไม่ควร · Don't: /)
+  expect(screen.getByTestId('tip-good')).toHaveTextContent(/Do: /)
+  for (const bad of ['angle', 'dark', 'blocked']) expect(screen.getByTestId(`tip-${bad}`)).toHaveTextContent(/Don't: /)
   expect(screen.getByText(/every pipe end is in the frame/)).toBeInTheDocument()
 
   await user.click(toggle)

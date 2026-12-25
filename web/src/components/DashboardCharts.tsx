@@ -20,7 +20,7 @@ import {
 } from 'recharts'
 import type { DailyStat, RecordRow } from '@/lib/api'
 import { formatPct, toDaySeries, toModelVsActual, total, valueDomain, type DayPoint, type MvaRow } from '@/lib/chart-data'
-import { bi, t, type Pair } from '@/lib/i18n'
+import { bi, t, tx, type Pair } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 // Colours only from the @theme tokens in index.css (grid = raised, baseline = line-2).
@@ -39,8 +39,6 @@ const H = 230
 const axisTick = { fill: C.tx3, fontSize: 12, fontFamily: MONO }
 const hoverBand = { fill: 'rgb(10 26 74 / 0.06)' }
 
-const En = ({ children }: { children: ReactNode }) => <span className="text-xs font-normal text-tx-3">{children}</span>
-
 function Card({ id, title, aside, legend, note, table, children }: {
   id: string
   title: Pair
@@ -53,9 +51,8 @@ function Card({ id, title, aside, legend, note, table, children }: {
   return (
     <article aria-labelledby={`${id}-t`} className="flex min-w-0 flex-col glass-card rounded-card">
       <div className="flex items-start justify-between gap-2.5 px-4 pt-4 pb-1">
-        <h2 id={`${id}-t`} className="flex flex-col text-base leading-snug font-bold">
-          <span>{title.th}</span>
-          <span className="text-[12.5px] font-normal text-tx-3">{title.en}</span>
+        <h2 id={`${id}-t`} className="text-base leading-snug font-bold">
+          {tx(title)}
         </h2>
         {aside}
       </div>
@@ -80,7 +77,7 @@ function DataTable({ id, head, rows }: { id: string; head: Pair[]; rows: (string
         <tr>
           {head.map((h, j) => (
             <th key={h.en} scope="col" className={cn(cell(j), 'font-semibold text-tx-2')}>
-              {h.th} <En>{h.en}</En>
+              {tx(h)}
             </th>
           ))}
         </tr>
@@ -115,9 +112,11 @@ const Tip = ({ children }: { children: ReactNode }) => (
   </div>
 )
 const rowOf = <T,>(p: TooltipContentProps) => (p.active && p.payload?.length ? (p.payload[0].payload as T) : null)
-const dayName = (d: DayPoint) => `${d.today ? t.today.th : d.th} ${d.dm}`
+// Weekday (d itself is a th/en Pair) or "today", in the current language.
+const dayWord = (d: DayPoint) => tx(d.today ? t.today : d)
+const dayName = (d: DayPoint) => `${dayWord(d)} ${d.dm}`
 
-// X tick: Thai day over dd/mm; today bold and named "วันนี้".
+// X tick: weekday over dd/mm; today bold and named "วันนี้" / "Today".
 const dayTickOf = (points: DayPoint[]) =>
   function DayTick(p: XAxisTickContentProps) {
     const d = points.find((x) => x.date === p.payload.value)
@@ -125,7 +124,7 @@ const dayTickOf = (points: DayPoint[]) =>
     return (
       <g transform={`translate(${p.x},${p.y})`} fontWeight={d.today ? 700 : 400}>
         <text textAnchor="middle" dy={10} fontSize={12} fill={d.today ? C.tx : C.tx2}>
-          {d.today ? t.today.th : d.th}
+          {dayWord(d)}
         </text>
         <text textAnchor="middle" dy={25} fontSize={12} fontFamily={MONO} fill={d.today ? C.tx : C.tx3}>
           {d.dm}
@@ -169,7 +168,7 @@ function DayBars({ points, field, color, unit, title }: { points: DayPoint[]; fi
                 <Tip>
                   {dayName(d)}
                   <br />
-                  <b className="font-mono">{d[field].toLocaleString('en-US')}</b> {unit.th} <En>{unit.en}</En>
+                  <b className="font-mono">{d[field].toLocaleString('en-US')}</b> {tx(unit)}
                 </Tip>
               )
             )
@@ -297,7 +296,7 @@ function ModelVsActual({ rows }: { rows: MvaRow[] }) {
                 <Tip>
                   <b className="font-mono">{r.label}</b>
                   <br />
-                  {t.colModel.th} <En>{t.colModel.en}</En> <b className="font-mono">{r.model}</b> · {t.colActual.th} <En>{t.colActual.en}</En>{' '}
+                  {tx(t.colModel)} <b className="font-mono">{r.model}</b> · {tx(t.colActual)}{' '}
                   <b className="font-mono">{r.actual}</b> ({r.diffLabel})
                 </Tip>
               )
@@ -325,10 +324,10 @@ function MvaList({ rows }: { rows: MvaRow[] }) {
           <span className="font-mono text-sm font-semibold">{r.label}</span>
           <span className="flex flex-wrap items-baseline gap-x-3 text-sm">
             <span>
-              {t.colModel.th} <En>{t.colModel.en}</En> <b className="font-mono tabular-nums">{r.model}</b>
+              {tx(t.colModel)} <b className="font-mono tabular-nums">{r.model}</b>
             </span>
             <span>
-              {t.colActual.th} <En>{t.colActual.en}</En> <b className="font-mono tabular-nums">{r.actual}</b>
+              {tx(t.colActual)} <b className="font-mono tabular-nums">{r.actual}</b>
             </span>
             <span className={cn('font-mono tabular-nums', r.diff ? 'font-bold' : 'text-tx-3')}>{r.diffLabel}</span>
           </span>
@@ -397,11 +396,11 @@ export default function DashboardCharts({ days, confirmed }: { days: DailyStat[]
             <ul aria-label={bi(t.legend)} className="flex flex-wrap gap-x-4 gap-y-1 px-4 pt-1 text-[13px] text-tx-2">
               <li className="flex items-center gap-1.5">
                 <span aria-hidden="true" className="size-3.5 rounded-full border-[2.5px] border-viz-1" />
-                {t.colModel.th} <En>{t.colModel.en}</En>
+                {tx(t.colModel)}
               </li>
               <li className="flex items-center gap-1.5">
                 <span aria-hidden="true" className="size-[11px] rounded-[2px] bg-viz-2" />
-                {t.colActual.th} <En>{t.colActual.en}</En>
+                {tx(t.colActual)}
               </li>
             </ul>
           )

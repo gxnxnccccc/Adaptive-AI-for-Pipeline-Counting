@@ -1,8 +1,57 @@
+import { useSyncExternalStore } from 'react'
+
 // All UI strings, Thai first with English second. Keep it a plain object (no i18n library yet).
 export type Pair = { th: string; en: string }
 
-// One-line bilingual label, e.g. for buttons and aria-labels.
-export const bi = (p: Pair) => `${p.th} · ${p.en}`
+// UI language (Thai by default), saved in localStorage so a reload keeps it.
+// Re-render on switch relies on the App root calling useLang() and on no React.memo in the tree:
+// a memoized component, or a bi()/tx() call at module level, would keep the old language.
+// So never call bi/tx at module level; call them while rendering.
+export type Lang = 'th' | 'en'
+const LANG_KEY = 'spds.lang'
+
+function readSavedLang(): Lang {
+  try {
+    return localStorage.getItem(LANG_KEY) === 'en' ? 'en' : 'th'
+  } catch {
+    return 'th'
+  }
+}
+
+let lang: Lang = readSavedLang()
+const listeners = new Set<() => void>()
+if (typeof document !== 'undefined') document.documentElement.lang = lang
+
+export const getLang = (): Lang => lang
+
+export function setLang(next: Lang) {
+  lang = next
+  try {
+    localStorage.setItem(LANG_KEY, next)
+  } catch {
+    // Private mode or storage full: the switch still works for this visit.
+  }
+  document.documentElement.lang = next
+  listeners.forEach((l) => l())
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
+
+export const useLang = (): Lang => useSyncExternalStore(subscribe, getLang, getLang)
+
+// Text in the current language; a plain string (data, ids) comes back unchanged.
+export const tx = (p: Pair | string): string => (typeof p === 'string' ? p : p[lang])
+
+// Old name for tx, kept so the ~95 call sites (buttons, aria-labels) don't change. Current language only.
+export const bi = (p: Pair): string => tx(p)
+
+// Locale for toLocaleString: Thai month names but the same (CE) year as English, not the Buddhist year.
+export const dateLocale = () => (lang === 'th' ? 'th-TH-u-ca-gregory' : 'en-GB')
 
 export const t = {
   step1: { th: 'ถ่าย / อัปโหลดรูป', en: 'Capture / Upload' },
@@ -11,7 +60,7 @@ export const t = {
   orWord: { th: 'หรือ', en: 'or' },
   tapToChoose: { th: 'แตะเพื่อเลือกรูป (เลือกได้หลายรูปพร้อมกัน)', en: 'Tap to choose photos (several at once), or drag and drop' },
   limitLine: (n: number, max: number, mb: number): Pair => ({
-    th: `สูงสุด ${max} รูป รูปละไม่เกิน ${mb} MB`,
+    th: `สูงสุด ${max} รูป รูปละไม่เกิน ${mb} MB (${n}/${max})`,
     en: `Max ${max} photos, ${mb} MB each (${n}/${max})`,
   }),
   stWaiting: { th: 'รอส่ง', en: 'Queued' },
@@ -64,7 +113,7 @@ export const t = {
   // Login v2 (ui-v2 task 4)
   opRequired: { th: 'กรอกรหัสพนักงาน', en: 'Operator ID is required' },
   pwRequired: { th: 'กรอกรหัสผ่าน', en: 'Password is required' },
-  opPlaceholder: 'เช่น OP-07',
+  opPlaceholder: { th: 'เช่น OP-07', en: 'e.g. OP-07' },
   apiDownTitle: { th: 'เชื่อมต่อ API ไม่ได้', en: "Can't reach the API." },
   apiDownHint: { th: 'เชื่อมต่อ API ไม่ได้ ตรวจว่าเซิร์ฟเวอร์ทำงานอยู่', en: "Can't reach the API. Check the server, then try again." },
   apiDownLogin: {
@@ -88,6 +137,9 @@ export const t = {
   mainMenu: { th: 'เมนูหลัก', en: 'Main menu' },
   menu: { th: 'เมนู', en: 'Menu' },
   operator: { th: 'พนักงาน', en: 'Operator' },
+  // Header chip on Result: "Batch 3f9c…a21e · draft".
+  chipBatch: { th: 'ชุด', en: 'Batch' },
+  chipDraft: { th: 'ฉบับร่าง', en: 'draft' },
   resultTitle: { th: 'ตรวจผลและยืนยัน', en: 'Review & confirm' },
   // mono = the part the toast sets in JetBrains Mono (the DO number).
   savedDo: (doNumber: string): Pair & { mono: string } => ({
@@ -297,8 +349,8 @@ export const t = {
   nFailed: (n: number): Pair => ({ th: `${n} ล้มเหลว`, en: `${n} failed` }),
   perPhoto: { th: 'แยกตามรูป', en: 'Per photo' },
   confirmTitle: { th: 'ยืนยันผลการตรวจนับ', en: 'Confirm & submit' },
-  doPlaceholder: 'เช่น DX26030043',
-  notesPlaceholder: 'เช่น มีท่อซ่อนด้านหลัง 2 ท่อ · e.g. 2 pipes hidden at the back',
+  doPlaceholder: { th: 'เช่น DX26030043', en: 'e.g. DX26030043' },
+  notesPlaceholder: { th: 'เช่น มีท่อซ่อนด้านหลัง 2 ท่อ', en: 'e.g. 2 pipes hidden at the back' },
   matchesModel: { th: 'ตรงกับโมเดล', en: 'matches model' },
   vsModel: { th: 'เทียบกับโมเดล', en: 'vs model' },
   actualDefault: (n: number): Pair => ({ th: `ค่าเริ่มต้น = ยอดหลังแก้ไข (${n})`, en: `Defaults to the corrected total (${n})` }),

@@ -21,7 +21,7 @@ import { getDailyStats, getStats, listRecords, type DailyStat, type RecordRow, t
 import { formatVariance } from '@/lib/confirm'
 import { downloadBlob } from '@/lib/annotate'
 import { csvFilename, recordsToCsv } from '@/lib/csv'
-import { bi, t, type Pair } from '@/lib/i18n'
+import { bi, t, tx, type Pair } from '@/lib/i18n'
 import { useShell } from '@/lib/shell-context'
 import { cn } from '@/lib/utils'
 
@@ -32,9 +32,10 @@ import { cn } from '@/lib/utils'
 const DashboardCharts = lazy(() => import('@/components/DashboardCharts'))
 
 type Data = { stats: Stats; recent: RecordRow[] }
-type Result = { n: number; data?: Data; error?: string; at: Date }
+// error: a Pair (our own message, follows a language switch) or the API's text.
+type Result = { n: number; data?: Data; error?: Pair | string; at: Date }
 // Charts have their own fetch + state, so a chart failure never hides the KPIs or Recent 10.
-type ChartsResult = { key: string; data?: { days: DailyStat[]; confirmed: RecordRow[] }; error?: string }
+type ChartsResult = { key: string; data?: { days: DailyStat[]; confirmed: RecordRow[] }; error?: Pair | string }
 
 // The preview's scan icon (corners + lens), which lucide has no exact match for.
 // Every node needs a unique `key` (lucide renders them as a list).
@@ -53,19 +54,10 @@ function when(iso: string, now: Date) {
   if (d.toDateString() === now.toDateString()) return hhmm(d)
   return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} ${hhmm(d)}`
 }
-// Network failure: Thai line, then English line (preview).
-const errText = (e: unknown) => (e instanceof TypeError ? `${t.apiDownHint.th}
-${t.apiDownHint.en}` : e instanceof Error ? e.message : String(e))
+// Network failure -> our own message (a Pair, drawn with tx); anything else -> the error's text.
+const errText = (e: unknown): Pair | string => (e instanceof TypeError ? t.apiDownHint : e instanceof Error ? e.message : String(e))
 
-const En = ({ children, className }: { children: ReactNode; className?: string }) => (
-  <span className={cn('text-[12.5px] font-normal tracking-[.01em] text-tx-3', className)}>{children}</span>
-)
-const BiRow = ({ p }: { p: Pair }) => (
-  <span className="flex flex-wrap items-baseline gap-x-1.5">
-    <span>{p.th}</span>
-    <En>{p.en}</En>
-  </span>
-)
+const Text = ({ p }: { p: Pair }) => <span>{tx(p)}</span>
 const Skel = ({ className }: { className?: string }) => (
   <span aria-hidden="true" className={cn('block animate-pulse rounded-chip bg-raised', className)} />
 )
@@ -90,8 +82,7 @@ function StatusChip({ r }: { r: RecordRow }) {
   return (
     <span data-testid="status-chip" className={cn(chip, look)}>
       <Icon aria-hidden="true" className="size-3.5 shrink-0" />
-      <span>{label.th}</span>
-      <span className="text-xs font-normal opacity-85">{label.en}</span>
+      <span>{tx(label)}</span>
     </span>
   )
 }
@@ -112,10 +103,7 @@ function KpiCard({ k, loading }: { k: Kpi; loading: boolean }) {
         >
           <k.icon aria-hidden="true" className="size-5" />
         </span>
-        <span className="flex min-w-0 flex-col leading-tight">
-          <span>{k.label.th}</span>
-          <En>{k.label.en}</En>
-        </span>
+        <span className="min-w-0 leading-tight">{tx(k.label)}</span>
       </div>
       {loading ? (
         <Skel className="h-9 w-20" />
@@ -202,8 +190,7 @@ function RecentTable({ rows, now }: { rows: RecordRow[]; now: Date }) {
               scope="col"
               className={cn('border-b border-line-2 px-2.5 py-2.5 text-left text-[13px] font-semibold whitespace-nowrap text-tx-2', right && 'text-right')}
             >
-              {p.th}
-              <span className="block text-xs font-normal text-tx-3">{p.en}</span>
+              {tx(p)}
             </th>
           ))}
         </tr>
@@ -269,7 +256,7 @@ function RecentTable({ rows, now }: { rows: RecordRow[]; now: Date }) {
 // Fetches up to 100 latest batches at click time (Recent 10 shows only 10) and saves them as CSV for the report.
 function ExportCsv() {
   const [busy, setBusy] = useState(false)
-  const [failed, setFailed] = useState<string | null>(null)
+  const [failed, setFailed] = useState<Pair | string | null>(null)
   async function run() {
     setBusy(true)
     setFailed(null)
@@ -290,13 +277,13 @@ function ExportCsv() {
         ) : (
           <Download aria-hidden="true" className="size-5" />
         )}
-        <BiRow p={t.exportCsv} />
+        <Text p={t.exportCsv} />
       </Button>
       {!failed && <p className="text-xs text-tx-3">{bi(t.exportCsvHint)}</p>}
       {failed && (
         <p role="alert" data-testid="export-csv-error" className="flex items-center gap-1.5 text-[13px] font-medium text-err">
           <CircleAlert aria-hidden="true" className="size-4 shrink-0" />
-          {bi(t.exportCsvFailed)}: {failed}
+          {bi(t.exportCsvFailed)}: {tx(failed)}
         </p>
       )}
     </div>
@@ -349,13 +336,8 @@ export default function Dashboard() {
   const stamp = loading ? t.loading : error ? t.notUpdated : result ? t.updatedAt(hhmm(result.at)) : null
   const toolbar = (
     <div className="flex flex-wrap items-center justify-end gap-2">
-        <span data-testid="updated-at" aria-live="polite" className="flex flex-col text-right text-[13px] leading-snug text-tx-3">
-          {stamp && (
-            <>
-              <span>{stamp.th}</span>
-              <En>{stamp.en}</En>
-            </>
-          )}
+        <span data-testid="updated-at" aria-live="polite" className="text-right text-[13px] leading-snug text-tx-3">
+          {stamp && tx(stamp)}
         </span>
         <Button variant="secondary" disabled={loading} onClick={refetch}>
           {loading ? (
@@ -363,16 +345,13 @@ export default function Dashboard() {
           ) : (
             <RefreshCw aria-hidden="true" className="size-5" />
           )}
-          <BiRow p={t.refresh} />
+          <Text p={t.refresh} />
         </Button>
         {/* Hidden on phone: the tab bar already has New detection. */}
         <Button asChild className="hidden @min-[600px]:inline-flex">
           <Link to="/processing">
             <Plus aria-hidden="true" className="size-5" />
-            <span className="flex flex-wrap items-baseline gap-x-1.5">
-              <span>{t.navNew.th}</span>
-              <span className="text-[12.5px] font-medium text-accent-ink/90">{t.navNew.en}</span>
-            </span>
+            <span>{tx(t.navNew)}</span>
           </Link>
         </Button>
     </div>
@@ -393,13 +372,12 @@ export default function Dashboard() {
         >
           <CircleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-err" />
           <p className="flex min-w-0 flex-1 flex-col">
-            <b>{t.dashLoadFailed.th}</b>
-            <En>{t.dashLoadFailed.en}</En>
-            <span className="mt-1 break-words whitespace-pre-line">{error}</span>
+            <b>{tx(t.dashLoadFailed)}</b>
+            <span className="mt-1 break-words whitespace-pre-line">{tx(error)}</span>
           </p>
           <Button variant="secondary" className="ml-auto" onClick={refetch}>
             <RefreshCw aria-hidden="true" className="size-5" />
-            <BiRow p={t.retry} />
+            <Text p={t.retry} />
           </Button>
         </div>
       )}
@@ -426,13 +404,12 @@ export default function Dashboard() {
             >
               <CircleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-err" />
               <p className="flex min-w-0 flex-1 flex-col">
-                <b>{t.chartsLoadFailed.th}</b>
-                <En>{t.chartsLoadFailed.en}</En>
-                <span className="mt-1 break-words whitespace-pre-line">{charts.error}</span>
+                <b>{tx(t.chartsLoadFailed)}</b>
+                <span className="mt-1 break-words whitespace-pre-line">{tx(charts.error)}</span>
               </p>
               <Button variant="secondary" className="ml-auto" onClick={() => setCn((x) => x + 1)}>
                 <RefreshCw aria-hidden="true" className="size-5" />
-                <BiRow p={t.retry} />
+                <Text p={t.retry} />
               </Button>
             </div>
           ) : (
@@ -457,16 +434,12 @@ export default function Dashboard() {
             <rect x="82" y="26" width="18" height="54" rx="3" strokeDasharray="4 4" className="stroke-line-2" />
             <rect x="112" y="12" width="18" height="68" rx="3" strokeDasharray="4 4" className="stroke-accent" />
           </svg>
-          <b className="text-lg">{t.dashEmpty.th}</b>
-          <En>{t.dashEmpty.en}</En>
+          <b className="text-lg">{tx(t.dashEmpty)}</b>
           <p className="text-sm text-tx-3">{bi(t.chartsAfterFirst)}</p>
           <Button asChild size="lg" className="mt-3">
             <Link to="/processing">
               <Plus aria-hidden="true" className="size-5" />
-              <span className="flex flex-wrap items-baseline gap-x-1.5">
-                <span>{t.navNew.th}</span>
-                <span className="text-[12.5px] font-medium text-accent-ink/90">{t.navNew.en}</span>
-              </span>
+              <span>{tx(t.navNew)}</span>
             </Link>
           </Button>
         </section>
@@ -475,9 +448,8 @@ export default function Dashboard() {
       {!error && (
         <section aria-labelledby="rt-t" className="@container glass-card rounded-card">
           <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 px-4 pt-4 pb-1">
-            <h2 id="rt-t" className="flex flex-col text-base leading-snug font-bold">
-              <span>{t.recent10.th}</span>
-              <En>{t.recent10.en}</En>
+            <h2 id="rt-t" className="text-base leading-snug font-bold">
+              {tx(t.recent10)}
             </h2>
             {data && data.recent.length > 0 && <ExportCsv />}
           </div>

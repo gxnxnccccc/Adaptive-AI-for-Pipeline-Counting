@@ -1,7 +1,7 @@
 import { useEffect, useRef, type MouseEvent, type PointerEvent } from 'react'
 import type { Point, PhotoEdits } from '@/lib/corrections'
 import { toRect, type Box, type DetectedPipe } from '@/lib/detection'
-import { bi, t, type Pair } from '@/lib/i18n'
+import { bi, t, tx, type Pair } from '@/lib/i18n'
 import { panBy, zoomAt, zoomedViewBox, type Zoom } from '@/lib/zoom'
 
 export type View = 'crop' | 'full'
@@ -250,8 +250,7 @@ export function BoxLegend() {
       {LEGEND.map(({ text, swatch }) => (
         <li key={text.en} className="flex items-center gap-1.5">
           <span aria-hidden="true" className={`${SWATCH} ${swatch}`} />
-          <span>{text.th}</span>
-          <span className="text-tx-3">{text.en}</span>
+          <span>{tx(text)}</span>
         </li>
       ))}
     </ul>

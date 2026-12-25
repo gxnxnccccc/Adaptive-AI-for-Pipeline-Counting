@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import { ChevronDown, CircleCheck, CircleX, Lightbulb } from 'lucide-react'
-import { bi, t, type Pair } from '@/lib/i18n'
+import { bi, t, tx, type Pair } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 type Kind = 'good' | 'angle' | 'dark' | 'blocked'
@@ -58,10 +58,7 @@ export default function PhotoTips() {
           className="flex min-h-12 w-full cursor-pointer items-center gap-2.5 px-4 py-2.5 text-left"
         >
           <Lightbulb aria-hidden="true" className="size-5 shrink-0 text-pink-ink" />
-          <span className="flex flex-1 flex-col leading-tight">
-            <span className="text-base font-bold">{t.tipsTitle.th}</span>
-            <span className="text-[12.5px] font-normal text-tx-3">{t.tipsTitle.en}</span>
-          </span>
+          <span className="flex-1 text-base leading-tight font-bold">{tx(t.tipsTitle)}</span>
           <ChevronDown aria-hidden="true" className={cn('size-5 shrink-0 text-tx-3 motion-safe:transition-transform', open && 'rotate-180')} />
         </button>
       </h2>
@@ -80,12 +77,9 @@ export default function PhotoTips() {
                         <Icon aria-hidden="true" className="size-5" />
                       </span>
                     </div>
-                    <figcaption className="flex flex-col px-2 py-1.5 text-[13px] leading-snug">
-                      <span className={cn('font-semibold', good ? 'text-ok' : 'text-err')}>
-                        <span className="sr-only">{bi(good ? t.tipDo : t.tipDont)}: </span>
-                        {text.th}
-                      </span>
-                      <span className="text-xs text-tx-3">{text.en}</span>
+                    <figcaption className={cn('px-2 py-1.5 text-[13px] leading-snug font-semibold', good ? 'text-ok' : 'text-err')}>
+                      <span className="sr-only">{bi(good ? t.tipDo : t.tipDont)}: </span>
+                      {tx(text)}
                     </figcaption>
                   </figure>
                 </li>
@@ -94,9 +88,7 @@ export default function PhotoTips() {
           </ul>
           <ul className="m-0 flex list-disc flex-col gap-1 pl-5 text-sm text-tx-2 marker:text-pink-ink">
             {[t.tipRuleFrame, t.tipRuleFace, t.tipRuleSteady].map((r) => (
-              <li key={r.en}>
-                {r.th} <span className="text-xs text-tx-3">{r.en}</span>
-              </li>
+              <li key={r.en}>{tx(r)}</li>
             ))}
           </ul>
         </div>

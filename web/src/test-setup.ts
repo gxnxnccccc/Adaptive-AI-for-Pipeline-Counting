@@ -1,4 +1,5 @@
 import '@testing-library/jest-dom/vitest'
+import { setLang } from '@/lib/i18n'
 
 // jsdom has no ResizeObserver; recharts' ResponsiveContainer needs one. It never fires, so charts
 // keep their initialDimension (tests read the "View as table" fallback, not SVG internals).
@@ -18,6 +19,9 @@ const format = (...args: unknown[]) => {
 }
 const realConsoleError = console.error
 beforeEach(() => {
+  // Every test starts in Thai with nothing saved.
+  setLang('th')
+  localStorage.removeItem('spds.lang')
   consoleErrors = []
   console.error = (...args: unknown[]) => {
     consoleErrors.push(args)
