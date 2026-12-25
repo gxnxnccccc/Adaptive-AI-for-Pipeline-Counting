@@ -2,7 +2,7 @@ import { useEffect, useRef, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import type { Pair } from '@/lib/i18n'
+import { tx, type Pair } from '@/lib/i18n'
 
 type Props = {
   title: Pair
@@ -12,8 +12,6 @@ type Props = {
   onYes: () => void
   onNo: () => void
 }
-
-const En = ({ children }: { children: string }) => <span className="text-[12.5px] font-medium opacity-75">{children}</span>
 
 // Yes/No alertdialog (preview .overlay + .dialog). "No" gets focus, Esc = No, Tab stays inside,
 // focus goes back to the opener on close.
@@ -68,23 +66,19 @@ export default function ConfirmDialog({ title, body, yes, no, onYes, onNo }: Pro
       >
         <div className="flex items-start gap-3 px-[18px] pt-[18px]">
           <TriangleAlert aria-hidden="true" className="size-7 shrink-0 text-err" />
-          <h2 id="cd-title" className="flex flex-col text-lg leading-snug font-bold">
-            <span>{title.th}</span>
-            <span className="text-[12.5px] font-normal text-tx-3">{title.en}</span>
+          <h2 id="cd-title" className="text-lg leading-snug font-bold">
+            {tx(title)}
           </h2>
         </div>
-        <p id="cd-body" className="flex flex-col px-[18px] py-3 text-[15px] text-tx-2">
-          <span>{body.th}</span>
-          <span className="text-[12.5px] text-tx-3">{body.en}</span>
+        <p id="cd-body" className="px-[18px] py-3 text-[15px] text-tx-2">
+          {tx(body)}
         </p>
         <div className="flex flex-wrap justify-end gap-2 px-[18px] pt-2 pb-[18px]">
           <Button ref={noRef} variant="secondary" className="whitespace-normal" onClick={onNo}>
-            <span>{no.th}</span>
-            <En>{no.en}</En>
+            {tx(no)}
           </Button>
           <Button className="bg-err text-accent-ink whitespace-normal hover:bg-err/85" onClick={onYes}>
-            <span>{yes.th}</span>
-            <En>{yes.en}</En>
+            {tx(yes)}
           </Button>
         </div>
       </div>

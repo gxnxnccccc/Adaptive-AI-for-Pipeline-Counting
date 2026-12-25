@@ -1,9 +1,12 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setLang } from '@/lib/i18n'
 import DropZone from './DropZone'
 
 describe('DropZone', () => {
+  beforeEach(() => setLang('en')) // this file queries English only
+
   it('shows a drag-over state and passes dropped files', () => {
     const onFiles = vi.fn()
     render(<DropZone onFiles={onFiles} />)
@@ -18,8 +21,8 @@ describe('DropZone', () => {
 
   it('keeps both file inputs focusable (sr-only, not hidden) with the right attributes', () => {
     render(<DropZone onFiles={() => {}} />)
-    const pick = screen.getByLabelText(/เลือกรูป/)
-    const cam = screen.getByLabelText(/ถ่ายรูป/)
+    const pick = screen.getByLabelText(/Tap to choose photos/)
+    const cam = screen.getByLabelText(/Take photo/)
     for (const input of [pick, cam]) {
       expect(input).toHaveAttribute('type', 'file')
       expect(input).toHaveAttribute('accept', 'image/*')
@@ -53,7 +56,7 @@ describe('DropZone', () => {
       const user = userEvent.setup()
       render(<DropZone onFiles={() => {}} />)
       const open = screen.getByRole('button', { name: /Take photo/ })
-      expect(screen.queryByLabelText(/ถ่ายรูป/, { selector: 'input' })).not.toBeInTheDocument()
+      expect(screen.queryByLabelText(/Take photo/, { selector: 'input' })).not.toBeInTheDocument()
       await user.click(open)
       expect(screen.getByRole('dialog', { name: /Camera/ })).toBeInTheDocument()
       await user.keyboard('{Escape}')

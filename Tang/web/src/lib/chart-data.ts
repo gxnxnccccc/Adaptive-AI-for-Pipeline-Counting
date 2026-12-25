@@ -3,14 +3,17 @@ import type { DailyStat, RecordRow } from './api'
 import { formatVariance } from './confirm'
 
 const TH_DAY = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'] // Sun..Sat
+const EN_DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
-// "2026-11-09" -> { th: 'จ.', dm: '09/11' }. Read as a calendar date (UTC math), so the browser timezone never shifts it.
-export function dayTick(date: string): { th: string; dm: string } {
+// "2026-11-09" -> { th: 'จ.', en: 'Mon', dm: '09/11' } (th/en = a Pair for tx). Read as a calendar date (UTC math),
+// so the browser timezone never shifts it.
+export function dayTick(date: string): { th: string; en: string; dm: string } {
   const [y, m, d] = date.split('-').map(Number)
-  return { th: TH_DAY[new Date(Date.UTC(y, m - 1, d)).getUTCDay()], dm: `${date.slice(8, 10)}/${date.slice(5, 7)}` }
+  const wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay()
+  return { th: TH_DAY[wd], en: EN_DAY[wd], dm: `${date.slice(8, 10)}/${date.slice(5, 7)}` }
 }
 
-export type DayPoint = DailyStat & { th: string; dm: string; today: boolean; pct: number | null }
+export type DayPoint = DailyStat & { th: string; en: string; dm: string; today: boolean; pct: number | null }
 
 // API order kept (oldest first); the last day is today (API contract).
 export const toDaySeries = (days: DailyStat[]): DayPoint[] =>

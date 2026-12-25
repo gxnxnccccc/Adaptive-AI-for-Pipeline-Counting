@@ -41,17 +41,17 @@ describe('dayTick', () => {
     vi.unstubAllEnvs()
   })
 
-  it('gives the Thai day abbreviation and dd/mm of a plain YYYY-MM-DD', () => {
-    expect(dayTick('2026-11-03')).toEqual({ th: 'อ.', dm: '03/11' }) // Tuesday
-    expect(dayTick('2026-11-08')).toEqual({ th: 'อา.', dm: '08/11' }) // Sunday
-    expect(dayTick('2026-11-09')).toEqual({ th: 'จ.', dm: '09/11' }) // Monday
+  it('gives the Thai and English day abbreviation and dd/mm of a plain YYYY-MM-DD', () => {
+    expect(dayTick('2026-11-03')).toEqual({ th: 'อ.', en: 'Tue', dm: '03/11' }) // Tuesday
+    expect(dayTick('2026-11-08')).toEqual({ th: 'อา.', en: 'Sun', dm: '08/11' }) // Sunday
+    expect(dayTick('2026-11-09')).toEqual({ th: 'จ.', en: 'Mon', dm: '09/11' }) // Monday
   })
 
   it('is not shifted by the browser timezone', () => {
     for (const zone of ['America/Los_Angeles', 'Pacific/Kiritimati', 'UTC']) {
       vi.stubEnv('TZ', zone) // Node re-reads TZ when process.env.TZ changes
-      expect(dayTick('2026-11-09')).toEqual({ th: 'จ.', dm: '09/11' })
-      expect(dayTick('2026-01-01')).toEqual({ th: 'พฤ.', dm: '01/01' }) // Thursday
+      expect(dayTick('2026-11-09')).toEqual({ th: 'จ.', en: 'Mon', dm: '09/11' })
+      expect(dayTick('2026-01-01')).toEqual({ th: 'พฤ.', en: 'Thu', dm: '01/01' }) // Thursday
     }
   })
 })
@@ -62,7 +62,7 @@ describe('toDaySeries', () => {
     expect(s).toHaveLength(7)
     expect(s.map((p) => p.date)).toEqual(WEEK.map((d) => d.date))
     expect(s.map((p) => p.today)).toEqual([false, false, false, false, false, false, true])
-    expect(s[0]).toMatchObject({ th: 'อ.', dm: '03/11', detections: 7, pipesActual: 612, confirmed: 3, corrected: 1 })
+    expect(s[0]).toMatchObject({ th: 'อ.', en: 'Tue', dm: '03/11', detections: 7, pipesActual: 612, confirmed: 3, corrected: 1 })
   })
 
   it('correction rate becomes a percent; a null rate stays null (gap, not 0)', () => {

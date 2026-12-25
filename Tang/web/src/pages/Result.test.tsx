@@ -9,6 +9,7 @@ import { confirmBatch, findSavedDo, getHealth, getStats, type RecordRow } from '
 import { AuthProvider } from '@/lib/auth'
 import type { Box } from '@/lib/detection'
 import { DetectionSessionProvider, useDetectionSession, type SessionPhoto } from '@/lib/detection-session'
+import { setLang } from '@/lib/i18n'
 import Processing from '@/pages/Processing'
 import Result from '@/pages/Result'
 
@@ -95,7 +96,9 @@ const count = () => screen.getByTestId('photo-count')
 const thumbs = () => screen.getAllByTestId('strip-thumb')
 const undoBtn = () => screen.getByRole('button', { name: /Undo/ })
 
+// This file runs in English: every query below targets English text only.
 beforeEach(() => {
+  setLang('en')
   localStorage.clear()
   sessionStorage.clear()
   localStorage.setItem('spds.operator', 'OP-7')
@@ -115,6 +118,12 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks())
 
 describe('Result viewer card', () => {
+  it('batch chip follows the language (Thai)', async () => {
+    setLang('th')
+    await openResult()
+    expect(screen.getByTestId('batch-chip')).toHaveTextContent('ชุด3f9c…a21e· ฉบับร่าง')
+  })
+
   it('shows the header (back, step 2, batch chip) and the first photo with its count and to-check chip', async () => {
     await openResult()
     expect(screen.getByRole('link', { name: /Back to processing/ })).toHaveAttribute('href', '/processing')
@@ -122,12 +131,12 @@ describe('Result viewer card', () => {
     expect(screen.getByTestId('batch-chip')).toHaveTextContent('Batch3f9c…a21e· draft')
     expect(screen.getByText('Photo 1 of 3', { exact: false })).toBeInTheDocument()
     expect(count()).toHaveTextContent('2')
-    expect(screen.getByTestId('to-check')).toHaveTextContent(/ควรตรวจ 1/)
+    expect(screen.getByTestId('to-check')).toHaveTextContent(/1\s*to check, this photo/)
     expect(thumbs()).toHaveLength(3)
     expect(thumbs()[0]).toHaveAttribute('aria-pressed', 'true')
     // Numbered, so two photos with the same name are still told apart.
     expect(thumbs().map((b) => within(b).getByTestId('thumb-num').textContent)).toEqual(['1', '2', '3'])
-    expect(thumbs()[1]).toHaveAccessibleName(/^รูปที่ 2\/3 · Photo 2 of 3: /)
+    expect(thumbs()[1]).toHaveAccessibleName(/^Photo 2 of 3: /)
     // Cancel is a quiet text link, not a second red button next to Submit.
     expect(screen.getByTestId('cancel-detection')).not.toHaveClass('text-err')
     expect(screen.getByTestId('cancel-detection')).toHaveClass('underline')
@@ -196,7 +205,7 @@ describe('Result viewer card', () => {
     it('N rings + zooms to the next box to check, Z undoes; both by key position and not while typing', async () => {
       await openResult()
       expect(screen.queryByTestId('box-current')).toBeNull()
-      key('KeyN', screen.getByLabelText(/หมายเหตุ/)) // typing in Notes: ignored
+      key('KeyN', screen.getByLabelText(/Notes/)) // typing in Notes: ignored
       expect(screen.queryByTestId('box-current')).toBeNull()
       key('KeyN')
       expect(screen.getByTestId('box-current')).toBeInTheDocument()
@@ -221,7 +230,7 @@ describe('Result viewer card', () => {
     expect(count()).toHaveTextContent('1')
     expect(viewer().querySelectorAll('.box-removed')).toHaveLength(1)
     expect(within(thumbs()[0]).getByTestId('edited-badge')).toBeInTheDocument()
-    expect(thumbs()[0]).toHaveAccessibleName(/a\.jpg, 1 ท่อ · pipes, แก้ไขแล้ว · edited/)
+    expect(thumbs()[0]).toHaveAccessibleName(/a\.jpg, 1 pipes, edited/)
     tap(20, 20)
     expect(count()).toHaveTextContent('2')
     expect(within(thumbs()[0]).queryByTestId('edited-badge')).not.toBeInTheDocument()
@@ -295,7 +304,7 @@ describe('Result viewer card', () => {
   it('a failed photo shows the reason, hides count and toggle, and cannot be edited or saved as result', async () => {
     const { user } = await openResult()
     await user.click(thumbs()[2])
-    expect(thumbs()[2]).toHaveAccessibleName(/f\.jpg, ล้มเหลว · failed/)
+    expect(thumbs()[2]).toHaveAccessibleName(/f\.jpg, failed/)
     expect(screen.getByTestId('viewer-failed')).toHaveTextContent('Could not read the image')
     expect(screen.getByTestId('viewer-failed')).toHaveTextContent('Not counted in the totals')
     expect(screen.queryByTestId('photo-count')).not.toBeInTheDocument()
@@ -343,11 +352,11 @@ describe('Result panel: totals + confirm (8c)', () => {
     tap(80, 80) // add one on A
     tap(80, 50) // and another
     expect(screen.getByTestId('corrected-total')).toHaveTextContent('4')
-    expect(screen.getByTestId('edit-chips')).toHaveTextContent(/1ลบremoved/)
-    expect(screen.getByTestId('edit-chips')).toHaveTextContent(/2เพิ่มadded/)
+    expect(screen.getByTestId('edit-chips')).toHaveTextContent(/1\D*removed/)
+    expect(screen.getByTestId('edit-chips')).toHaveTextContent(/2\D*added/)
     const per = screen.getByRole('list', { name: /Per photo/ })
     expect(per).toHaveTextContent('a.jpg2 → 3')
-    expect(per).toHaveTextContent(/f\.jpg— ล้มเหลว/)
+    expect(per).toHaveTextContent(/f\.jpg— failed/)
   })
 
   it('submit says what is missing above the button; tapping it shows the errors and focuses the first bad field', async () => {
@@ -460,7 +469,7 @@ describe('Result panel: totals + confirm (8c)', () => {
       ],
     })
     expect(await screen.findByTestId('saved-toast')).toHaveTextContent('Saved DO DX1')
-    expect(screen.getByRole('heading', { name: /ถ่าย \/ อัปโหลดรูป/ })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /Capture \/ Upload/ })).toBeInTheDocument()
     expect(api.session.batchId).toBeNull()
     expect(api.session.photos).toEqual([])
     expect(api.session.edits).toEqual({})
@@ -509,7 +518,7 @@ describe('Result panel: totals + confirm (8c)', () => {
     const { user } = await openResult()
     tap(20, 20)
     await user.click(screen.getByRole('link', { name: /Back to processing/ }))
-    expect(screen.getByRole('heading', { name: /ถ่าย \/ อัปโหลดรูป/ })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /Capture \/ Upload/ })).toBeInTheDocument()
     expect(api.session.batchId).not.toBeNull()
     expect(api.session.edits.a.removed).toEqual([0])
   })
@@ -533,7 +542,7 @@ describe('Result panel: totals + confirm (8c)', () => {
     expect(api.session.batchId).toBe(BATCH)
     await user.click(cancel())
     await user.click(screen.getByRole('button', { name: /Yes, cancel/ }))
-    expect(screen.getByRole('heading', { name: /ถ่าย \/ อัปโหลดรูป/ })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /Capture \/ Upload/ })).toBeInTheDocument()
     expect(api.session.batchId).toBeNull()
   })
 

@@ -51,3 +51,4 @@ UI: 4-page dark UI (Login, Processing, Result, Dashboard) complete and verified 
 - YOLO follow-ups (plan `yolo-detector` Task 6 live check, 2026-12-15; ideas / checks only, no plan yet):
   - Web: check by eye that the `LOW_CONFIDENCE` 0.5 "review this pipe" highlight shows on real-model pipes at 0.25-0.5 (they exist, min 0.28); agree the number (api-contract OPEN)
   - API: optional retry on 5xx from Supabase (a Supabase restart gave 526/544 once, problem log 2026-12-15)
+- [x] Language switch TH/EN, top right, every page (Tang's request 2026-12-22; done 2026-12-25: web tests 264/264, all 4 pages checked in the browser in both languages)

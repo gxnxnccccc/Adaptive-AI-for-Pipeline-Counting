@@ -1,7 +1,8 @@
 import { act, fireEvent, render } from '@testing-library/react'
 import { cloneElement, type ReactElement } from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DailyStat, RecordRow } from '@/lib/api'
+import { setLang } from '@/lib/i18n'
 import DashboardCharts, { TodayBarLabel } from './DashboardCharts'
 
 const day = (date: string, detections: number, pipesActual: number, confirmed = 0): DailyStat => ({
@@ -12,6 +13,8 @@ const day = (date: string, detections: number, pipesActual: number, confirmed = 
   corrected: 0,
   correctionRate: confirmed ? 0 : null,
 })
+beforeEach(() => setLang('en')) // this file queries English only
+
 // jsdom has no layout, so ResponsiveContainer would render nothing: give the chart a fixed size instead.
 vi.mock('recharts', async (orig) => ({
   ...(await orig<typeof import('recharts')>()),

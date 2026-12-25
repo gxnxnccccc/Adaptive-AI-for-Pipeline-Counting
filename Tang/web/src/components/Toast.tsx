@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { CircleCheck, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { bi, t, type Pair } from '@/lib/i18n'
+import { bi, t, tx, type Pair } from '@/lib/i18n'
 
 export const TOAST_MS = 5_000
 
@@ -55,10 +55,7 @@ export default function Toast({ message, onClose }: Props) {
           className="pointer-events-auto flex items-center gap-3 rounded-control border border-ok/55 bg-ok-surface py-3 pr-2 pl-3.5 shadow-pop animate-in fade-in slide-in-from-bottom-2"
         >
           <CircleCheck aria-hidden="true" className="size-5 shrink-0 text-ok" />
-          <p className="flex min-w-0 flex-1 flex-col font-semibold">
-            <span>{withMono(shown.th, shown.mono)}</span>
-            <span className="text-[12.5px] font-normal text-tx-3">{withMono(shown.en, shown.mono)}</span>
-          </p>
+          <p className="min-w-0 flex-1 font-semibold">{withMono(tx(shown), shown.mono)}</p>
           <Button variant="ghost" size="icon" aria-label={bi(t.close)} onClick={onClose}>
             <X aria-hidden="true" className="size-5" />
           </Button>

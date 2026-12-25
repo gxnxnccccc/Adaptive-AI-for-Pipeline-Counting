@@ -2,7 +2,7 @@ import { CircleAlert, Pencil } from 'lucide-react'
 import PhotoViewer from '@/components/PhotoViewer'
 import { correctedCount, hasEdits, type PhotoEdits } from '@/lib/corrections'
 import type { SessionPhoto } from '@/lib/detection-session'
-import { bi, t } from '@/lib/i18n'
+import { bi, t, tx } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 type Props = {
@@ -80,7 +80,7 @@ export default function PhotoStrip({ photos, edits, urls, selectedId, onSelect }
                     {failed ? (
                       <>
                         <CircleAlert aria-hidden="true" className="size-3.5" />
-                        <span className="font-sans">{t.failedShort.th}</span>
+                        <span className="font-sans">{tx(t.failedShort)}</span>
                       </>
                     ) : (
                       n

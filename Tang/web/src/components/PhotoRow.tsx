@@ -3,7 +3,7 @@ import { CircleAlert, CircleCheck, CircleDashed, Clock, LoaderCircle, Moon, Sun,
 import { Button } from '@/components/ui/button'
 import { formatBytes } from '@/lib/compress'
 import type { DetectedImage } from '@/lib/detection'
-import { bi, t, type Pair } from '@/lib/i18n'
+import { bi, t, tx, useLang, type Pair } from '@/lib/i18n'
 import type { Prepared } from '@/lib/prepare'
 import type { Quality } from '@/lib/quality'
 import { cn } from '@/lib/utils'
@@ -17,7 +17,8 @@ export type QueueRow = {
   status: RowStatus
   prep?: Prepared
   result?: DetectedImage
-  error?: string
+  // A Pair (our own message) is turned into text when drawn, so it follows a language switch; a string is the API's text.
+  error?: Pair | string
 }
 
 type Props = {
@@ -82,6 +83,7 @@ function SizeLine({ row }: { row: QueueRow }) {
 }
 
 function Status({ state, row }: { state: RowStatus | 'detecting'; row: QueueRow }) {
+  const lang = useLang()
   const line = (cls: string, icon: ReactNode, p: Pair) => (
     <span className={cn('flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm', cls)}>
       {icon}
@@ -96,9 +98,16 @@ function Status({ state, row }: { state: RowStatus | 'detecting'; row: QueueRow 
       return (
         <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm font-semibold text-ok">
           <CircleCheck aria-hidden="true" className="size-4 shrink-0" />
-          <span>
-            {t.foundPre} <b className="font-mono tabular-nums">{n}</b> {t.foundPost} · {t.count(n).en}
-          </span>
+          {/* th: "พบ <b>44</b> ท่อ", en: "<b>44</b> pipes" */}
+          {lang === 'th' ? (
+            <span>
+              {t.foundPre} <b className="font-mono tabular-nums">{n}</b> {t.foundPost}
+            </span>
+          ) : (
+            <span>
+              <b className="font-mono tabular-nums">{n}</b> {tx(t.pipesUnit)}
+            </span>
+          )}
         </span>
       )
     }
@@ -106,7 +115,7 @@ function Status({ state, row }: { state: RowStatus | 'detecting'; row: QueueRow 
       return (
         <>
           {line('font-semibold text-err', <CircleAlert aria-hidden="true" className="size-4 shrink-0" />, t.failed)}
-          {row.error && <span className="text-sm break-words text-err-hi">{row.error}</span>}
+          {row.error && <span className="text-sm break-words text-err-hi">{tx(row.error)}</span>}
         </>
       )
     default:

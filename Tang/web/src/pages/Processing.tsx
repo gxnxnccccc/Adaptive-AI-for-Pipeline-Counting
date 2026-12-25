@@ -12,7 +12,7 @@ import { uploadImages } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { toDetectedImages } from '@/lib/detection'
 import { useDetectionSession, type SessionPhoto } from '@/lib/detection-session'
-import { bi, t, type Pair } from '@/lib/i18n'
+import { bi, t, tx, type Pair } from '@/lib/i18n'
 import { newId } from '@/lib/id'
 import { useShell } from '@/lib/shell-context'
 import { preparePhoto, type Prepared } from '@/lib/prepare'
@@ -26,7 +26,8 @@ const MAX_FILE_BYTES = MAX_FILE_MB * 1024 * 1024
 type Phase = 'idle' | 'running' | 'done' | 'error'
 type Summary = { counted: number; sent: number; pipes: number }
 
-const En = ({ children }: { children: ReactNode }) => (
+// Small grey caption (the raw upload error detail). Not a translation line.
+const Muted = ({ children }: { children: ReactNode }) => (
   <span className="text-[12.5px] font-normal tracking-[.01em] text-tx-3">{children}</span>
 )
 const Spin = () => <LoaderCircle aria-hidden="true" className="size-5 motion-safe:animate-spin" />
@@ -47,7 +48,8 @@ export default function Processing() {
   const toast = useMemo(() => (lastSavedDo ? t.savedDo(lastSavedDo) : null), [lastSavedDo])
 
   const [rows, setRows] = useState<QueueRow[]>([])
-  const [notices, setNotices] = useState<string[]>([])
+  // Pairs are turned into text when drawn, so they follow a language switch.
+  const [notices, setNotices] = useState<(Pair | string)[]>([])
   // Photos skipped because the same file is already in the list (not an error, so not in `notices`).
   const [dupes, setDupes] = useState(0)
   const [phase, setPhase] = useState<Phase>('idle')
@@ -73,7 +75,7 @@ export default function Processing() {
   const patch = (id: string, p: Partial<QueueRow>) => setRows((prev) => prev.map((r) => (r.id === id ? { ...r, ...p } : r)))
 
   function addFiles(files: File[]) {
-    const msgs: string[] = []
+    const msgs: Pair[] = []
     const ok: File[] = []
     const seen = new Set(rows.map((r) => fileKey(r.original)))
     let skipped = 0
@@ -85,12 +87,12 @@ export default function Processing() {
       }
       seen.add(fileKey(f))
       // `accept` is not enforced on drag and drop, so check here too.
-      if (!f.type.startsWith('image/')) msgs.push(bi(t.notImage(f.name)))
-      else if (f.size > MAX_FILE_BYTES) msgs.push(bi(t.tooBig(f.name, MAX_FILE_MB)))
+      if (!f.type.startsWith('image/')) msgs.push(t.notImage(f.name))
+      else if (f.size > MAX_FILE_BYTES) msgs.push(t.tooBig(f.name, MAX_FILE_MB))
       else ok.push(f)
     }
     const room = Math.max(MAX_FILES - rows.length, 0)
-    if (ok.length > room) msgs.push(bi(t.tooMany(MAX_FILES)))
+    if (ok.length > room) msgs.push(t.tooMany(MAX_FILES))
 
     const added: QueueRow[] = ok.slice(0, room).map((original) => {
       const id = newId()
@@ -110,7 +112,7 @@ export default function Processing() {
           patch(r.id, { status: 'ready', prep })
         } catch {
           // Decode error: shown failed, never uploaded.
-          patch(r.id, { status: 'failed', error: bi(t.cantRead) })
+          patch(r.id, { status: 'failed', error: t.cantRead })
         }
       })
     }
@@ -155,7 +157,7 @@ export default function Processing() {
         prev.map((r): QueueRow => {
           if (!byId.has(r.id)) return r
           const res = byId.get(r.id)
-          if (!res) return { ...r, status: 'failed', error: bi(t.noResult) }
+          if (!res) return { ...r, status: 'failed', error: t.noResult }
           return res.error ? { ...r, status: 'failed', error: res.error, result: res } : { ...r, status: 'done', result: res }
         }),
       )
@@ -239,14 +241,12 @@ export default function Processing() {
             className="flex flex-wrap items-center gap-3 rounded-control border border-accent/45 bg-accent/12 px-3.5 py-3 text-[15px]"
           >
             <Info aria-hidden="true" className="size-5 shrink-0 text-accent" />
-            <p className="flex min-w-[min(100%,14rem)] flex-1 flex-col">
-              <b>{t.sessionOpen.th}</b>
-              <En>{t.sessionOpen.en}</En>
+            <p className="min-w-[min(100%,14rem)] flex-1">
+              <b>{tx(t.sessionOpen)}</b>
             </p>
             <Button asChild className="whitespace-normal">
               <Link to="/result">
-                <span>{t.backToReview.th}</span>
-                <span className="text-[12.5px] font-medium text-accent-ink/90">{t.backToReview.en}</span>
+                <span>{tx(t.backToReview)}</span>
                 <ArrowRight aria-hidden="true" className="size-5" />
               </Link>
             </Button>
@@ -272,10 +272,10 @@ export default function Processing() {
           >
             <CircleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-err" />
             <p className="flex flex-col">
-              <b>{t.uploadFailed.th}</b>
-              <En>{error}</En>
-              <span className="mt-1">{t.photosKept.th}</span>
-              <En>{t.photosKept.en}</En>
+              <b>{tx(t.uploadFailed)}</b>
+              {/* Raw detail from the API / network, shown in either language. */}
+              <Muted>{error}</Muted>
+              <span className="mt-1">{tx(t.photosKept)}</span>
             </p>
           </div>
         )}
@@ -292,8 +292,7 @@ export default function Processing() {
               const failed = summary.sent - summary.counted
               return (
                 <p className="flex min-w-0 flex-1 flex-col">
-                  <b>{title.th}</b>
-                  <En>{title.en}</En>
+                  <b>{tx(title)}</b>
                   {failed > 0 && <span className="text-sm text-tx-2">{bi(t.doneFailed(failed))}</span>}
                 </p>
               )
@@ -306,9 +305,8 @@ export default function Processing() {
             <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-accent font-bold text-accent-ink">
               1
             </span>
-            <h2 id="h-cap" className="flex flex-col text-lg leading-tight font-bold">
-              <span>{t.step1.th}</span>
-              <En>{t.step1.en}</En>
+            <h2 id="h-cap" className="text-lg leading-tight font-bold">
+              {tx(t.step1)}
             </h2>
           </div>
 
@@ -322,7 +320,7 @@ export default function Processing() {
             <>
               <DropZone onFiles={addFiles} disabled={busy || rows.length >= MAX_FILES} />
               <p data-testid="queue-count" className="text-sm text-tx-2">
-                {limit.th} · {limit.en}
+                {tx(limit)}
               </p>
             </>
           )}
@@ -331,8 +329,8 @@ export default function Processing() {
             <div role="alert" className="flex items-start gap-3 rounded-control border border-err/50 bg-err/12 px-3.5 py-3 text-sm text-err-hi">
               <CircleAlert aria-hidden="true" className="mt-px size-5 shrink-0 text-err" />
               <div className="flex flex-col gap-1">
-                {notices.map((m) => (
-                  <p key={m}>{m}</p>
+                {notices.map((m, i) => (
+                  <p key={i}>{tx(m)}</p>
                 ))}
               </div>
             </div>

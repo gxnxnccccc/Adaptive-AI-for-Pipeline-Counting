@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setLang } from '@/lib/i18n'
 import CameraModal from './CameraModal'
 
 // jsdom has no getUserMedia, no video frames and no canvas: all faked here.
@@ -26,6 +27,7 @@ function setup(props: Partial<Parameters<typeof CameraModal>[0]> = {}) {
 const shutter = () => screen.findByRole('button', { name: /Capture/ })
 
 beforeEach(() => {
+  setLang('en') // this file queries English only
   let n = 0
   URL.createObjectURL = vi.fn(() => `blob:cam-${n++}`)
   URL.revokeObjectURL = vi.fn()

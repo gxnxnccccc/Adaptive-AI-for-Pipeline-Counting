@@ -1,7 +1,8 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setLang } from '@/lib/i18n'
 import Dashboard from './Dashboard'
 
 // Export CSV: catch the file instead of letting jsdom try to download it.
@@ -101,6 +102,8 @@ const renderIt = () =>
     </MemoryRouter>,
   )
 
+// This file runs in English: every query below targets English text only.
+beforeEach(() => setLang('en'))
 afterEach(() => {
   vi.unstubAllGlobals()
   saved.files.length = 0
@@ -126,13 +129,16 @@ describe('Dashboard', () => {
     renderIt()
     const rows = await screen.findAllByTestId('recent-row')
     const chips = rows.map((r) => within(r).getByTestId('status-chip').textContent)
-    expect(chips).toEqual(['ยืนยันแล้วConfirmed', 'ต้องตรวจสอบFlagged', 'ฉบับร่างDraft'])
+    expect(chips).toHaveLength(3)
+    expect(chips[0]).toMatch(/Confirmed$/)
+    expect(chips[1]).toMatch(/Flagged$/)
+    expect(chips[2]).toMatch(/Draft$/)
     const variance = rows.map((r) => within(r).getByTestId('recent-variance').textContent)
     expect(variance[0]).toMatch(/Variance0$/)
     expect(variance[1]).toMatch(/Variance\+2$/)
     expect(variance[2]).toMatch(/Variance—$/)
     expect(within(rows[0]).getByTestId('recent-do')).toHaveTextContent('DX1')
-    expect(within(rows[2]).getByTestId('recent-do')).toHaveTextContent('ยังไม่ยืนยัน · Not confirmed yet')
+    expect(within(rows[2]).getByTestId('recent-do')).toHaveTextContent('Not confirmed yet')
     expect(screen.getByTestId('kpi-failed-icon')).not.toHaveAttribute('data-alarm')
   })
 
@@ -153,7 +159,7 @@ describe('Dashboard', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
 
     // Keyboard way in: the DO button. A draft has no DO yet.
-    const open = within(rows[1]).getByRole('button', { name: /Open batch ยังไม่ยืนยัน/ })
+    const open = within(rows[1]).getByRole('button', { name: /Open batch Not confirmed yet/ })
     open.focus()
     await user.keyboard('{Enter}')
     const draft = screen.getByRole('dialog', { name: /Not confirmed yet/ })
@@ -295,7 +301,7 @@ describe('Dashboard', () => {
       const list = await screen.findByTestId('mva-list')
       const items = within(list).getAllByRole('listitem')
       expect(items).toHaveLength(2)
-      expect(items[0]).toHaveTextContent('DX1โมเดล Model 81จริง Actual 810') // oldest first, like the plot
+      expect(items[0]).toHaveTextContent(/^DX1.*Model 81.*Actual 810$/) // oldest first, like the plot
       expect(items[1]).toHaveTextContent(/^DX2/)
       expect(screen.queryByRole('list', { name: /Legend|คำอธิบาย/ })).toBeNull()
       expect(cells(screen.getByTestId('table-mva'))).toHaveLength(2)
