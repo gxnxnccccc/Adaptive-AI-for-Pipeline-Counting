@@ -1,8 +1,11 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NO_EDITS, addBox, toggleRemoved } from '@/lib/corrections'
 import type { DetectedPipe } from '@/lib/detection'
+import { setLang } from '@/lib/i18n'
 import PhotoViewer, { BoxLegend, toImagePoint, viewBoxFor } from './PhotoViewer'
+
+beforeEach(() => setLang('en')) // this file queries English only
 
 const pipes: DetectedPipe[] = [
   { box: [100, 100, 50, 50], confidence: 0.9, lowConfidence: false },
@@ -96,11 +99,10 @@ describe('PhotoViewer', () => {
 })
 
 describe('BoxLegend', () => {
-  it('lists the 4 box styles in Thai and English', () => {
+  it('lists the 4 box styles', () => {
     render(<BoxLegend />)
     const items = screen.getAllByRole('listitem')
     expect(items).toHaveLength(4)
-    expect(items[0]).toHaveTextContent('ตรวจพบ')
     expect(items[0]).toHaveTextContent('Detected')
     expect(items[3]).toHaveTextContent('Added by you')
   })

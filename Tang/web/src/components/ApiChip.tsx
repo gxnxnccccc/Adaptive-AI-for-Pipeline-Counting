@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getHealth } from '@/lib/api'
-import { bi, t } from '@/lib/i18n'
+import { bi, t, tx } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 export type ApiStatus = 'checking' | 'online' | 'offline'
@@ -56,8 +56,7 @@ export default function ApiChip({ status }: { status: ApiStatus }) {
       ) : (
         <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full bg-current', status === 'online' && 'animate-api-pulse')} />
       )}
-      <span>{p.th}</span>
-      <span className="text-xs font-normal opacity-85">{p.en.replace('API ', '')}</span>
+      <span>{tx(p)}</span>
     </span>
   )
 }

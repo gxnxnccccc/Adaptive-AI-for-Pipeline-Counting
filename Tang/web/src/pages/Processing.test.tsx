@@ -8,6 +8,7 @@ import { AuthProvider } from '@/lib/auth'
 import { compressImage } from '@/lib/compress'
 import { DetectionSessionProvider, useDetectionSession, type SessionPhoto } from '@/lib/detection-session'
 import type { CountsResponse } from '@/lib/detection'
+import { setLang } from '@/lib/i18n'
 import { checkImageQuality, type Quality } from '@/lib/quality'
 import { TOAST_MS } from '@/components/Toast'
 import Processing from './Processing'
@@ -97,7 +98,8 @@ function renderPage() {
   return user
 }
 
-const pick = () => screen.getByLabelText(/เลือกรูป/)
+// This file runs in English: every query below targets English text only.
+const pick = () => screen.getByLabelText(/Tap to choose photos/)
 const rows = () => (screen.queryByTestId('queue-rows') ? within(screen.getByTestId('queue-rows')).queryAllByRole('listitem') : [])
 const cta = () => screen.getByTestId('detect-cta')
 const readyRows = () => rows().filter((r) => r.dataset.s === 'ready')
@@ -109,6 +111,7 @@ async function addReady(user: ReturnType<typeof userEvent.setup>, files: File[])
 }
 
 beforeEach(() => {
+  setLang('en')
   localStorage.clear()
   localStorage.setItem('spds.operator', 'OP-7')
   let n = 0
@@ -150,7 +153,7 @@ describe('Processing queue: prepare', () => {
     const [r1, r2] = rows()
     await waitFor(() => expect(r1.dataset.s).toBe('checking'))
     expect(size(r1)).toHaveTextContent(/^3\.0 MB$/)
-    expect(within(r1).getByText(/รอส่ง/)).toBeInTheDocument()
+    expect(within(r1).getByText(/Queued/)).toBeInTheDocument()
     expect(r2.dataset.s).toBe('queued')
     expect(cta()).toBeDisabled()
     expect(cta()).toHaveTextContent(/Preparing photos/)
@@ -255,7 +258,9 @@ describe('Processing queue: detect', () => {
     const user = renderPage()
     await addReady(user, photos(2))
     await user.click(cta())
-    expect(screen.getAllByText('กำลังส่ง… · Uploading…').length).toBe(2)
+    // Both rows show the shared status (the Upload button says 'Uploading…' too, so look inside the rows).
+    expect(rows()).toHaveLength(2)
+    for (const r of rows()) expect(within(r).getByText('Uploading…')).toBeInTheDocument()
     expect(cta()).toBeDisabled()
     expect(screen.getByText(/Keep this page open/)).toBeInTheDocument()
     for (const b of screen.getAllByRole('button', { name: /Remove/ })) expect(b).toBeDisabled()
@@ -308,7 +313,7 @@ describe('Processing queue: detect', () => {
     expect(mockUpload).toHaveBeenCalledTimes(1)
     expect(mockUpload.mock.calls[0][0]).toEqual(files.map((f) => compressed.get(f)))
     expect(mockUpload.mock.calls[0][1]).toBe('OP-7')
-    expect(await screen.findByTestId('done-banner')).toHaveTextContent('ตรวจจับเสร็จ: พบ 120 ท่อDetection complete: counted 120 pipes.')
+    expect(await screen.findByTestId('done-banner')).toHaveTextContent('Detection complete: counted 120 pipes.')
     // Done: the picking-step lines are gone and the picker is replaced by "review first".
     expect(screen.queryByTestId('dupes')).toBeNull()
     expect(screen.queryByTestId('dropzone')).toBeNull()
@@ -347,10 +352,10 @@ describe('Processing queue: detect', () => {
     await addReady(user, photos(2))
     await user.click(cta())
     const banner = await screen.findByTestId('done-banner')
-    expect(banner).toHaveTextContent(/Detection complete: counted 44 pipes\.1 รูปไม่สำเร็จ/)
+    expect(banner).toHaveTextContent(/Detection complete: counted 44 pipes\.1 failed/)
     const [r1, r2] = rows()
     expect(within(r1).getByText('44')).toBeInTheDocument()
-    expect(within(r2).getByText(/ไม่สำเร็จ/)).toBeInTheDocument()
+    expect(within(r2).getByText('Failed')).toBeInTheDocument()
     expect(within(r2).getByText(/cannot decode image/)).toBeInTheDocument()
 
     await user.click(cta())
@@ -468,7 +473,7 @@ describe('Processing: saved toast + open session (8c)', () => {
     const region = screen.getByRole('status')
     expect(region).toBeEmptyDOMElement()
     act(() => session.setLastSavedDo('DX9'))
-    expect(region).toHaveTextContent('บันทึก DO DX9 แล้วSaved DO DX9')
+    expect(region).toHaveTextContent('Saved DO DX9')
     await user.click(within(region).getByRole('button', { name: /Close/ }))
     expect(region).toBeEmptyDOMElement()
     expect(session.lastSavedDo).toBeNull()

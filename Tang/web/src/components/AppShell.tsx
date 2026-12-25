@@ -3,11 +3,12 @@ import { Link, Navigate, Outlet, useLocation } from 'react-router'
 import { ArrowLeft, ChartColumn, LogOut, ScanLine, type LucideIcon } from 'lucide-react'
 import ApiChip, { useApiStatus } from '@/components/ApiChip'
 import BrandMark from '@/components/BrandMark'
+import LangSwitch from '@/components/LangSwitch'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/lib/auth'
 import { useDetectionSession } from '@/lib/detection-session'
 import type { ShellContext } from '@/lib/shell-context'
-import { bi, t, type Pair } from '@/lib/i18n'
+import { bi, t, tx, type Pair } from '@/lib/i18n'
 
 // Layout copied from docs/design/preview/processing.html (.side / .topbar / .ph / .tabs).
 type NavItem = { to: string; icon: LucideIcon; side: Pair; tab: Pair; activeOn: string[] }
@@ -25,7 +26,8 @@ const PAGES: Record<string, { tag: string; title: Pair; step?: 1 | 2 }> = {
 }
 const FLOW: Pair[] = [t.flowCapture, t.resultTitle]
 
-const En = ({ children }: { children: string }) => (
+// Grey caption under a value (e.g. "Operator" under the id). Not a translation line.
+const Muted = ({ children }: { children: string }) => (
   <span className="text-[12.5px] font-normal tracking-[.01em] text-tx-3">{children}</span>
 )
 
@@ -55,10 +57,7 @@ function Flow({ step }: { step: 1 | 2 }) {
             <span className="grid size-6 place-items-center rounded-full border border-line-2 font-mono text-xs group-aria-[current=step]:border-pink group-aria-[current=step]:bg-pink-soft group-aria-[current=step]:text-pink-ink">
               {i + 1}
             </span>
-            <span className="flex flex-col leading-tight">
-              <span>{s.th}</span>
-              <span className="text-xs font-normal text-tx-3">{s.en}</span>
-            </span>
+            <span className="leading-tight">{tx(s)}</span>
           </li>
         </Fragment>
       ))}
@@ -130,10 +129,7 @@ export default function AppShell() {
               className="group relative z-[2] flex min-h-14 items-center gap-3 rounded-control px-3 py-2 font-semibold text-tx-2 hover:bg-white/40 hover:text-tx aria-[current=page]:text-tx aria-[current=page]:hover:bg-transparent"
             >
               <n.icon aria-hidden="true" className="size-5 shrink-0 group-aria-[current=page]:text-accent" />
-              <span className="flex min-w-0 flex-col leading-tight">
-                <span>{n.side.th}</span>
-                <En>{n.side.en}</En>
-              </span>
+              <span className="min-w-0 leading-tight">{tx(n.side)}</span>
             </Link>
           ))}
         </nav>
@@ -149,13 +145,12 @@ export default function AppShell() {
               <span data-testid="operator" className="truncate font-mono tabular-nums">
                 {operator}
               </span>
-              <En>{bi(t.operator)}</En>
+              <Muted>{tx(t.operator)}</Muted>
             </span>
           </div>
           <Button variant="ghost" className="w-full justify-start" onClick={logout}>
             <LogOut aria-hidden="true" className="size-5" />
-            <span>{t.logout.th}</span>
-            <En>{t.logout.en}</En>
+            <span>{tx(t.logout)}</span>
           </Button>
         </div>
       </aside>
@@ -163,8 +158,9 @@ export default function AppShell() {
       <div className="flex min-h-dvh min-w-0 flex-col">
         <div className="sticky top-0 z-30 flex items-center gap-2 border-b border-line bg-surface py-2 pr-2 pl-4 shadow-[0_1px_2px_rgb(0_0_0/0.05)] desk:hidden">
           <Brand withSub={false} />
-          <span className="ml-auto truncate font-mono text-[13px] text-tx-2">{operator}</span>
-          <Button variant="ghost" size="icon" aria-label={bi(t.logout)} onClick={logout}>
+          <span className="ml-auto min-w-0 truncate font-mono text-[13px] text-tx-2">{operator}</span>
+          <LangSwitch />
+          <Button variant="ghost" size="icon" aria-label={bi(t.logout)} onClick={logout} className="shrink-0">
             <LogOut aria-hidden="true" className="size-5" />
           </Button>
         </div>
@@ -177,17 +173,13 @@ export default function AppShell() {
                 <Button asChild variant="ghost" className="mb-1 -ml-3">
                   <Link to="/processing">
                     <ArrowLeft aria-hidden="true" className="size-5" />
-                    <span>{t.backToProcessing.th}</span>
-                    <En>{t.backToProcessing.en}</En>
+                    <span>{tx(t.backToProcessing)}</span>
                   </Link>
                 </Button>
               ) : (
                 <span className="mb-1.5 block font-mono text-xs font-medium tracking-[.08em] text-tx-3 uppercase">SPDS / {page.tag}</span>
               )}
-              <h1 className="flex flex-col gap-0.5 font-display text-[22px] leading-tight font-semibold text-accent desk:text-[30px]">
-                <span>{page.title.th}</span>
-                <span className="text-[13px] font-medium text-tx-3 desk:text-sm">{page.title.en}</span>
-              </h1>
+              <h1 className="font-display text-[22px] leading-tight font-semibold text-accent desk:text-[30px]">{tx(page.title)}</h1>
             </div>
           )}
           <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -197,13 +189,15 @@ export default function AppShell() {
                 data-testid="batch-chip"
                 className="inline-flex min-h-[30px] items-center gap-1.5 rounded-full border border-line bg-raised px-2.5 py-0.5 text-[13px] whitespace-nowrap"
               >
-                <span className="text-tx-3">Batch</span>
+                <span className="text-tx-3">{tx(t.chipBatch)}</span>
                 <span className="font-mono tabular-nums">{shortId(batchId)}</span>
-                <span className="text-tx-3">· draft</span>
+                <span className="text-tx-3">· {tx(t.chipDraft)}</span>
               </span>
             )}
             <div ref={setToolbarSlot} className="contents" />
             <ApiChip status={status} />
+            {/* Phones get the switch in the top bar instead (display:none keeps this copy out of the a11y tree). */}
+            <LangSwitch className="hidden desk:inline-flex" />
           </div>
         </header>
 
@@ -230,8 +224,7 @@ export default function AppShell() {
               className="relative z-[2] flex min-h-14 flex-col items-center justify-center gap-px text-sm font-semibold text-tx-2 aria-[current=page]:text-accent"
             >
               <n.icon aria-hidden="true" className="size-5" />
-              <span>{n.tab.th}</span>
-              <span className="text-xs font-normal opacity-85">{n.tab.en}</span>
+              <span>{tx(n.tab)}</span>
             </Link>
           ))}
         </nav>

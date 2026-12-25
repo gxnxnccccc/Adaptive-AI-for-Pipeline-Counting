@@ -4,14 +4,14 @@ import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { RecordRow } from '@/lib/api'
 import { formatVariance } from '@/lib/confirm'
-import { bi, t, type Pair } from '@/lib/i18n'
+import { bi, dateLocale, t, type Pair } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 type Props = { r: RecordRow; status: ReactNode; onClose: () => void }
 
 const DASH = '—'
 const stamp = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : DASH
+  iso ? new Date(iso).toLocaleString(dateLocale(), { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : DASH
 
 function Field({ label, children, mono, wide }: { label: Pair; children: ReactNode; mono?: boolean; wide?: boolean }) {
   return (

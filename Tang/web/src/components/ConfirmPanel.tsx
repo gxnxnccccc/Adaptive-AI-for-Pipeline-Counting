@@ -8,7 +8,7 @@ import { MAX_DO, MAX_NOTES, formatVariance, parseActual, validateConfirm, varian
 import { correctedCount, totals, type PhotoEdits } from '@/lib/corrections'
 import type { SessionPhoto } from '@/lib/detection-session'
 import { meanConfidence } from '@/lib/detection'
-import { bi, t, type Pair } from '@/lib/i18n'
+import { bi, dateLocale, t, tx, type Pair } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 export type ConfirmSubmit = { doNumber: string; actualAmount: number; notes: string }
@@ -23,15 +23,11 @@ type Props = {
   onBusyChange: (busy: boolean) => void
 }
 
-const En = ({ children, className }: { children: ReactNode; className?: string }) => (
+// Small grey caption (the raw submit error detail). Not a translation line.
+const Muted = ({ children, className }: { children: ReactNode; className?: string }) => (
   <span className={cn('text-[12.5px] font-normal tracking-[.01em] text-tx-3', className)}>{children}</span>
 )
-const Bi = ({ p }: { p: Pair }) => (
-  <span className="flex min-w-0 flex-col leading-tight">
-    <span>{p.th}</span>
-    <En>{p.en}</En>
-  </span>
-)
+const Label = ({ p }: { p: Pair }) => <span className="min-w-0 leading-tight">{tx(p)}</span>
 const chip = 'inline-flex min-h-[30px] items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[13px] font-semibold'
 const input =
   'w-full min-h-12 rounded-control border border-line-2 bg-surface px-3.5 py-2.5 text-base text-tx transition-colors hover:border-tx-3/60 focus:border-accent focus:shadow-[0_0_0_3px_rgb(9_49_141/0.22)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-55 aria-invalid:border-err aria-invalid:shadow-[0_0_0_3px_rgb(185_28_28/0.2)]'
@@ -39,9 +35,8 @@ const input =
 function CardTitle({ id, title }: { id: string; title: Pair }) {
   return (
     <div className="px-4 pt-4">
-      <h2 id={id} className="flex flex-col text-[17px] leading-tight font-bold">
-        <span>{title.th}</span>
-        <En>{title.en}</En>
+      <h2 id={id} className="text-[17px] leading-tight font-bold">
+        {tx(title)}
       </h2>
     </div>
   )
@@ -52,16 +47,13 @@ function FieldError({ id, show, text }: { id: string; show: boolean; text: Pair 
   return (
     <p id={id} className="flex items-start gap-1.5 text-sm font-medium text-err">
       <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-      <span className="flex flex-col leading-tight">
-        <span>{text.th}</span>
-        <span className="text-[12.5px] font-normal">{text.en}</span>
-      </span>
+      <span className="leading-tight">{tx(text)}</span>
     </p>
   )
 }
 
 const stamp = (iso: string) =>
-  new Date(iso).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
+  new Date(iso).toLocaleString(dateLocale(), { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
 
 // Totals: model total -> corrected total over the kept, non-failed photos (preview .tot-grid / .kv / .per).
 function Totals({ photos, edits }: { photos: SessionPhoto[]; edits: Record<string, PhotoEdits> }) {
@@ -83,14 +75,14 @@ function Totals({ photos, edits }: { photos: SessionPhoto[]; edits: Record<strin
       <div className="p-4">
         <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-2">
           <div className={cn(cell, 'border-line bg-bg')}>
-            <Bi p={t.modelCount} />
+            <Label p={t.modelCount} />
             <b data-testid="model-total" className={big}>
               {tot.model}
             </b>
           </div>
           <ArrowRight aria-hidden="true" className="size-5 self-center text-tx-3" />
           <div className={cn(cell, 'border-pink bg-pink-soft')}>
-            <Bi p={t.correctedTotal} />
+            <Label p={t.correctedTotal} />
             <b data-testid="corrected-total" aria-live="polite" className={cn(big, 'text-accent')}>
               {tot.corrected}
             </b>
@@ -102,16 +94,14 @@ function Totals({ photos, edits }: { photos: SessionPhoto[]; edits: Record<strin
             <span className={cn(chip, 'border-err/40 bg-err/12 text-err')}>
               <Minus aria-hidden="true" className="size-4" />
               <span className="font-mono">{tot.removed}</span>
-              <span>{t.removedChip.th}</span>
-              <span className="text-xs font-normal opacity-85">{t.removedChip.en}</span>
+              <span>{tx(t.removedChip)}</span>
             </span>
           )}
           {tot.added > 0 && (
             <span className={cn(chip, 'border-ok/40 bg-ok/12 text-ok')}>
               <Plus aria-hidden="true" className="size-4" />
               <span className="font-mono">{tot.added}</span>
-              <span>{t.addedChip.th}</span>
-              <span className="text-xs font-normal opacity-85">{t.addedChip.en}</span>
+              <span>{tx(t.addedChip)}</span>
             </span>
           )}
           {tot.removed === 0 && tot.added === 0 && <span className="text-[13px] text-tx-3">{bi(t.noCorrections)}</span>}
@@ -120,7 +110,7 @@ function Totals({ photos, edits }: { photos: SessionPhoto[]; edits: Record<strin
         <dl className="mt-3.5 flex flex-col">
           <div className="flex items-center justify-between gap-3 border-t border-line py-2.5">
             <dt className="text-sm">
-              <Bi p={t.meanConf} />
+              <Label p={t.meanConf} />
             </dt>
             <dd className="flex items-center gap-2.5 font-mono text-lg font-bold tabular-nums">
               <span aria-hidden="true" className="h-1.5 w-[72px] overflow-hidden rounded-[3px] bg-raised">
@@ -131,13 +121,13 @@ function Totals({ photos, edits }: { photos: SessionPhoto[]; edits: Record<strin
           </div>
           <div className="flex items-center justify-between gap-3 border-t border-line py-2.5">
             <dt className="text-sm">
-              <Bi p={t.lowConfBoxes} />
+              <Label p={t.lowConfBoxes} />
             </dt>
             <dd className="font-mono text-lg font-bold tabular-nums">{lowLeft}</dd>
           </div>
           <div className="flex items-center justify-between gap-3 border-t border-line py-2.5">
             <dt className="text-sm">
-              <Bi p={t.photosCounted} />
+              <Label p={t.photosCounted} />
             </dt>
             <dd data-testid="photos-counted" className="flex flex-wrap items-center justify-end gap-2 font-mono text-lg font-bold tabular-nums">
               {ok.length}/{photos.length}
@@ -256,20 +246,17 @@ export default function ConfirmPanel({ photos, edits, onSubmit, onCancel, onBusy
             >
               <CircleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-err" />
               <p className="flex min-w-0 flex-col break-words">
-                <b>{t.submitFailed.th}</b>
-                <En>
-                  {t.submitFailed.en}: {error}
-                </En>
-                <span className="mt-1">{t.correctionsKept.th}</span>
-                <En>{t.correctionsKept.en}</En>
+                <b>{tx(t.submitFailed)}</b>
+                {/* Raw detail from the API / network, shown in either language. */}
+                <Muted>{error}</Muted>
+                <span className="mt-1">{tx(t.correctionsKept)}</span>
               </p>
             </div>
           )}
 
           <div className="flex flex-col gap-1.5">
             <label htmlFor="cf-do" className="flex flex-wrap items-baseline gap-x-1.5 text-[15px] font-semibold">
-              <span>{t.doNumber.th}</span>
-              <En>{t.doNumber.en}</En>
+              <span>{tx(t.doNumber)}</span>
               <span aria-hidden="true" className="font-bold text-err">
                 *
               </span>
@@ -281,7 +268,7 @@ export default function ConfirmPanel({ photos, edits, onSubmit, onCancel, onBusy
               maxLength={MAX_DO}
               required
               disabled={busy}
-              placeholder={t.doPlaceholder}
+              placeholder={tx(t.doPlaceholder)}
               autoComplete="off"
               spellCheck={false}
               aria-invalid={showDoErr}
@@ -295,12 +282,7 @@ export default function ConfirmPanel({ photos, edits, onSubmit, onCancel, onBusy
                 <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
                 {(() => {
                   const p = t.doTaken(stamp(dupDo.row.confirmedAt ?? dupDo.row.createdAt), dupDo.row.operatorId)
-                  return (
-                    <span className="flex flex-col leading-tight">
-                      <span>{p.th}</span>
-                      <span className="text-[12.5px] font-normal">{p.en}</span>
-                    </span>
-                  )
+                  return <span className="leading-tight">{tx(p)}</span>
                 })()}
               </p>
             )}
@@ -309,8 +291,7 @@ export default function ConfirmPanel({ photos, edits, onSubmit, onCancel, onBusy
           <div className="flex flex-col gap-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label htmlFor="cf-act" className="flex flex-wrap items-baseline gap-x-1.5 text-[15px] font-semibold">
-                <span>{t.actualAmount.th}</span>
-                <En>{t.actualAmount.en}</En>
+                <span>{tx(t.actualAmount)}</span>
                 <span aria-hidden="true" className="font-bold text-err">
                   *
                 </span>
@@ -319,15 +300,13 @@ export default function ConfirmPanel({ photos, edits, onSubmit, onCancel, onBusy
                 (diff === 0 ? (
                   <span data-testid="variance" className={cn(chip, 'border-ok/40 bg-ok/12 text-ok')}>
                     <Check aria-hidden="true" className="size-4" />
-                    <span>{t.matchesModel.th}</span>
-                    <span className="text-xs font-normal opacity-85">{t.matchesModel.en}</span>
+                    <span>{tx(t.matchesModel)}</span>
                   </span>
                 ) : (
                   <span data-testid="variance" className={cn(chip, 'border-warn/40 bg-warn/12 text-warn')}>
                     <Flag aria-hidden="true" className="size-4" />
                     <span className="font-mono">{formatVariance(diff)}</span>
-                    <span>{t.vsModel.th}</span>
-                    <span className="text-xs font-normal opacity-85">{t.vsModel.en}</span>
+                    <span>{tx(t.vsModel)}</span>
                   </span>
                 ))}
             </div>
@@ -374,10 +353,7 @@ export default function ConfirmPanel({ photos, edits, onSubmit, onCancel, onBusy
             {diff !== null && diff !== 0 && (
               <p className="flex items-start gap-1.5 text-[13px] text-tx-2">
                 <Flag aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warn" />
-                <span className="flex flex-col leading-tight">
-                  <span>{t.flagNote.th}</span>
-                  <En>{t.flagNote.en}</En>
-                </span>
+                <span className="leading-tight">{tx(t.flagNote)}</span>
               </p>
             )}
             <FieldError id="cf-act-err" show={!!errors.actual} text={t.actualInvalid} />
@@ -386,8 +362,7 @@ export default function ConfirmPanel({ photos, edits, onSubmit, onCancel, onBusy
           <div className="flex flex-col gap-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label htmlFor="cf-notes" className="flex flex-wrap items-baseline gap-x-1.5 text-[15px] font-semibold">
-                <span>{t.notes.th}</span>
-                <En>{t.notes.en}</En>
+                <span>{tx(t.notes)}</span>
                 <span aria-hidden="true" className="font-bold text-err">
                   *
                 </span>
@@ -403,7 +378,7 @@ export default function ConfirmPanel({ photos, edits, onSubmit, onCancel, onBusy
               maxLength={MAX_NOTES}
               required
               disabled={busy}
-              placeholder={t.notesPlaceholder}
+              placeholder={tx(t.notesPlaceholder)}
               aria-invalid={showNotesErr}
               aria-describedby={showNotesErr ? 'cf-notes-err' : undefined}
               onChange={(e) => setNotes(e.target.value)}
@@ -436,10 +411,7 @@ export default function ConfirmPanel({ photos, edits, onSubmit, onCancel, onBusy
               {(() => {
                 const label = busy ? t.submitting : error ? t.submitAgain : t.submit
                 return (
-                  <span className="flex flex-col leading-tight">
-                    <span>{label.th}</span>
-                    <span className="text-[12.5px] font-medium text-accent-ink/90">{label.en}</span>
-                  </span>
+                  <span className="leading-tight">{tx(label)}</span>
                 )
               })()}
             </Button>

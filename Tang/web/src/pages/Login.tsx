@@ -3,23 +3,20 @@ import { Navigate, useNavigate } from 'react-router'
 import { ArrowBigUpDash, ArrowRight, Check, CircleAlert, Eye, EyeOff, Lock, RefreshCw, TriangleAlert, User } from 'lucide-react'
 import ApiChip, { useApiStatus, type ApiStatus } from '@/components/ApiChip'
 import BrandMark from '@/components/BrandMark'
+import LangSwitch from '@/components/LangSwitch'
 import LoginCrew, { prefersReducedMotion, type CrewMood } from '@/components/LoginCrew'
 import { Button } from '@/components/ui/button'
 import { DEMO_PASSWORD, isValidLogin, useAuth } from '@/lib/auth'
-import { bi, t, type Pair } from '@/lib/i18n'
+import { bi, t, tx, useLang, type Pair } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 // Left half: LoginCrew (docs/design/login-crew.md). Right half: the sign-in card
 // (states: default, empty fields, wrong password, checking, API offline).
 // Login is the MOCK from lib/auth.tsx (any non-empty ID + DEMO_PASSWORD); the card says so.
 
-const En = ({ children, className, ...rest }: { children: ReactNode; className?: string; 'data-testid'?: string }) => (
+// Small grey caption (demo password label, footer, build stamp). Not a translation line.
+const Muted = ({ children, className, ...rest }: { children: ReactNode; className?: string; 'data-testid'?: string }) => (
   <span className={cn('text-[12.5px] font-normal tracking-[.01em] text-tx-3', className)} {...rest}>{children}</span>
-)
-const Bi = ({ p, className }: { p: Pair; className?: string }) => (
-  <span className={cn('inline-flex flex-col leading-tight', className)}>
-    <span>{p.th}</span> <En>{p.en}</En>
-  </span>
 )
 
 const input =
@@ -27,13 +24,11 @@ const input =
 const fieldIcon = 'pointer-events-none absolute top-3.5 left-3.5 size-5 text-tx-3'
 const label = 'flex flex-wrap items-baseline gap-x-1.5 text-[15px] font-semibold'
 
-function FieldError({ id, p }: { id: string; p: Pair }) {
+function FieldError({ id, p }: { id: string; p: Pair | string }) {
   return (
     <p id={id} className="flex items-start gap-1.5 text-sm font-medium text-err">
       <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-      <span className="flex flex-col leading-tight">
-        <span>{p.th}</span> <span className="text-[12.5px] text-err/85">{p.en}</span>
-      </span>
+      <span className="leading-tight">{tx(p)}</span>
     </p>
   )
 }
@@ -61,6 +56,7 @@ export default function Login() {
   // Correct password: the crew celebrates for a moment, THEN we sign in and open /processing.
   // Signing in first would not work: the detection session is keyed by operator, so login() remounts this page.
   const [welcome, setWelcome] = useState(false)
+  const lang = useLang()
   const pending = useRef<{ id: string; pw: string; keep: boolean } | null>(null)
   useEffect(() => {
     if (!welcome) return
@@ -126,6 +122,8 @@ export default function Login() {
 
   return (
     <div className="relative flex min-h-dvh flex-col min-[900px]:grid min-[900px]:grid-cols-[minmax(0,1.1fr)_minmax(460px,.9fr)]">
+      {/* Top right of the page: over the blue banner on phones, over the card column on wide screens. */}
+      <LangSwitch className="absolute top-3 right-3 z-10 shadow-card" />
       <section
         aria-label={bi(t.crewLabel)}
         className="relative flex flex-col gap-3 overflow-hidden bg-accent px-4 pt-4 text-accent-ink min-[900px]:gap-6 min-[900px]:px-10 min-[900px]:pt-8"
@@ -144,21 +142,16 @@ export default function Login() {
       <main className="flex flex-1 flex-col items-center justify-center gap-3.5 px-4 pt-5 pb-7">
         <div className="flex w-full max-w-[440px] flex-col gap-4 rounded-card border border-line bg-surface p-5 shadow-card min-[900px]:p-7">
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <h1 className="flex flex-col font-display text-[28px] leading-tight font-semibold text-accent">
-              <span>{t.login.th}</span> <span className="text-sm font-medium text-tx-3">{t.login.en}</span>
-            </h1>
+            <h1 className="font-display text-[28px] leading-tight font-semibold text-accent">{tx(t.login)}</h1>
             <ApiChip status={status} />
           </div>
 
           <div className="flex items-start gap-3 rounded-control bg-pink-soft px-3.5 py-3 text-[15px]">
             <Lock aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-pink-ink" />
-            <p className="flex flex-1 flex-col leading-tight">
-              <span>{t.demoLogin.th}</span>
-              <En className="mt-0.5">{t.demoLogin.en}</En>
-            </p>
+            <p className="flex-1 leading-tight">{tx(t.demoLogin)}</p>
             <span className="flex shrink-0 flex-col items-end leading-tight">
               <code className="rounded-chip bg-surface px-2 py-0.5 font-mono text-base font-bold text-pink-ink">{DEMO_PASSWORD}</code>
-              <En className="mt-0.5">{t.demoPw.th} · {t.demoPw.en}</En>
+              <Muted className="mt-0.5">{tx(t.demoPw)}</Muted>
             </span>
           </div>
 
@@ -169,8 +162,8 @@ export default function Login() {
             >
               <TriangleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-warn" />
               <p className="flex min-w-[200px] flex-1 flex-col leading-tight">
-                <b>{t.apiDownTitle.th}</b> <En>{t.apiDownTitle.en}</En>
-                <span className="mt-1">{t.apiDownLogin.th}</span> <En>{t.apiDownLogin.en}</En>
+                <b>{tx(t.apiDownTitle)}</b>
+                <span className="mt-1">{tx(t.apiDownLogin)}</span>
               </p>
               <Button variant="secondary" className="ml-auto" onClick={() => {
                   refocus.current = true
@@ -178,9 +171,7 @@ export default function Login() {
                 }}
                 aria-busy={status === 'checking'}>
                 <RefreshCw aria-hidden="true" className={cn('size-5', status === 'checking' && 'animate-spin')} />
-                <span className="inline-flex flex-wrap items-baseline gap-x-1.5">
-                  <span>{t.checkAgain.th}</span> <En>{t.checkAgain.en}</En>
-                </span>
+                <span>{tx(t.checkAgain)}</span>
               </Button>
             </div>
           )}
@@ -196,7 +187,7 @@ export default function Login() {
           <form onSubmit={submit} noValidate className="flex flex-col gap-4">
             <div className="flex flex-col gap-1.5">
               <label htmlFor="login-op" className={label}>
-                <span>{t.operatorId.th}</span> <En>{t.operatorId.en}</En>
+                {tx(t.operatorId)}
               </label>
               <div className="relative">
                 <User aria-hidden="true" className={fieldIcon} />
@@ -213,7 +204,7 @@ export default function Login() {
                   onFocus={() => setFocus('id')}
                   onBlur={() => setFocus(null)}
                   autoComplete="username"
-                  placeholder={t.opPlaceholder}
+                  placeholder={tx(t.opPlaceholder)}
                   spellCheck={false}
                   aria-invalid={errors.id || undefined}
                   aria-describedby={errors.id ? 'login-op-err' : undefined}
@@ -224,7 +215,7 @@ export default function Login() {
 
             <div className="flex flex-col gap-1.5">
               <label htmlFor="login-pw" className={label}>
-                <span>{t.password.th}</span> <En>{t.password.en}</En>
+                {tx(t.password)}
               </label>
               <div className="relative">
                 <Lock aria-hidden="true" className={fieldIcon} />
@@ -271,8 +262,7 @@ export default function Login() {
                 {caps && (
                   <p id="login-pw-caps" data-testid="caps-lock" className="flex items-center gap-1.5 text-sm font-semibold text-warn">
                     <ArrowBigUpDash aria-hidden="true" className="size-4 shrink-0" />
-                    <span>{t.capsLockOn.th}</span>
-                    <span className="text-[12.5px] font-medium opacity-85">{t.capsLockOn.en}</span>
+                    <span>{tx(t.capsLockOn)}</span>
                   </p>
                 )}
               </div>
@@ -281,10 +271,12 @@ export default function Login() {
                 <div role="alert">
                   <FieldError
                     id="login-pw-wrong"
-                    p={{
-                      th: `${t.wrongPw.th} · ${t.wrongPwHint.th} ${DEMO_PASSWORD}`,
-                      en: `${t.wrongPw.en}. ${t.wrongPwHint.en} ${DEMO_PASSWORD}.`,
-                    }}
+                    // Thai joins the two parts with " · ", English with full stops.
+                    p={
+                      lang === 'th'
+                        ? `${tx(t.wrongPw)} · ${tx(t.wrongPwHint)} ${DEMO_PASSWORD}`
+                        : `${tx(t.wrongPw)}. ${tx(t.wrongPwHint)} ${DEMO_PASSWORD}.`
+                    }
                   />
                 </div>
               )}
@@ -298,12 +290,11 @@ export default function Login() {
                   onChange={(e) => setKeep(e.target.checked)}
                   className="grid size-[22px] shrink-0 cursor-pointer appearance-none place-items-center rounded-chip border-[1.5px] border-line-2 bg-bg checked:border-accent checked:bg-accent checked:after:block after:hidden after:h-[11px] after:w-1.5 after:-translate-y-px after:rotate-45 after:border-r-[2.5px] after:border-b-[2.5px] after:border-accent-ink"
                 />
-                <Bi p={t.keepSignedIn} />
+                <span className="leading-tight">{tx(t.keepSignedIn)}</span>
               </label>
               {/* Phone: wraps under the checkbox, left-aligned with its label. Wider: right-aligned on the same line. */}
               <p className="basis-full pl-8 text-left text-[13px] leading-tight text-tx-3 min-[480px]:basis-auto min-[480px]:pl-0 min-[480px]:text-right">
-                <span className="block">{t.forgot.th}</span>
-                <span className="block">{t.forgot.en}</span>
+                {tx(t.forgot)}
               </p>
             </div>
 
@@ -317,10 +308,7 @@ export default function Login() {
                 <i />
               </span>
               <span aria-hidden="true" className="blob-btn-waves" />
-              <span className="relative z-[2] inline-flex flex-wrap items-baseline gap-x-1.5">
-                <span>{(welcome ? t.welcome : t.login).th}</span>{' '}
-                <span className="text-[12.5px] font-medium text-accent-ink/90">{(welcome ? t.welcome : t.login).en}</span>
-              </span>
+              <span className="relative z-[2]">{tx(welcome ? t.welcome : t.login)}</span>
               {welcome ? <Check aria-hidden="true" className="relative z-[2] size-5" /> : <ArrowRight aria-hidden="true" className="relative z-[2] size-5" />}
             </Button>
             <svg aria-hidden="true" width="0" height="0" className="absolute">
@@ -334,13 +322,13 @@ export default function Login() {
             </p>
           </form>
         </div>
-        <En>{bi(t.loginFoot)}</En>
+        <Muted>{tx(t.loginFoot)}</Muted>
         {/* Build stamp: only in the live (dev) app and wide screens (on phones it floated over the form), tiny in the corner, so an old SPDS window is still easy to spot.
             The built bundle (demo/site, Docker) leaves it out. */}
         {import.meta.env.DEV && (
-          <En className="fixed right-2 bottom-1 hidden font-mono text-[10px] opacity-70 min-[900px]:inline" data-testid="build">
+          <Muted className="fixed right-2 bottom-1 hidden font-mono text-[10px] opacity-70 min-[900px]:inline" data-testid="build">
             build {typeof __BUILD__ === 'string' ? __BUILD__ : 'dev'}
-          </En>
+          </Muted>
         )}
       </main>
     </div>

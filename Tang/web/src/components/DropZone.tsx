@@ -2,7 +2,7 @@ import { useRef, useState, type ChangeEvent, type DragEvent } from 'react'
 import { Camera, Upload } from 'lucide-react'
 import CameraModal, { canUseLiveCamera } from '@/components/CameraModal'
 import { buttonVariants } from '@/components/ui/button'
-import { bi, t } from '@/lib/i18n'
+import { bi, t, tx } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 type Props = { onFiles: (files: File[]) => void; disabled?: boolean }
@@ -108,8 +108,7 @@ export default function DropZone({ onFiles, disabled = false }: Props) {
           ))}
         </span>
         <Upload aria-hidden="true" className="drop-icon relative z-[1] size-11 text-tx-3" />
-        <span className="relative z-[1] mt-1.5">{t.tapToChoose.th}</span>
-        <span className="relative z-[1] text-sm text-tx-3">{t.tapToChoose.en}</span>
+        <span className="relative z-[1] mt-1.5">{tx(t.tapToChoose)}</span>
       </label>
 
       {camOpen && (

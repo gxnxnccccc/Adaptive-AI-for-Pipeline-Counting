@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 import { createPortal } from 'react-dom'
 import { CameraOff, Images, RefreshCw, ShieldCheck, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { bi, t, type Pair } from '@/lib/i18n'
+import { bi, t, tx, type Pair } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 // asking -> live | denied (NotAllowedError) | none (NotFoundError, other errors, or no mediaDevices)
@@ -20,14 +20,9 @@ export const canUseLiveCamera = () => typeof navigator !== 'undefined' && !!navi
 const JPEG_QUALITY = 0.92
 const stopAll = (s: MediaStream | null) => s?.getTracks().forEach((tr) => tr.stop())
 
-const En = ({ children }: { children: ReactNode }) => (
+// Small grey caption ("No photos yet"). Not a translation line.
+const Muted = ({ children }: { children: ReactNode }) => (
   <span className="text-[12.5px] font-normal tracking-[.01em] text-tx-3">{children}</span>
-)
-const Bi = ({ p }: { p: Pair }) => (
-  <span className="flex flex-col leading-tight">
-    <span>{p.th}</span>
-    <En>{p.en}</En>
-  </span>
 )
 
 function Message({ icon, tone, title, hint, role }: { icon: ReactNode; tone: string; title: Pair; hint: Pair; role: 'status' | 'alert' }) {
@@ -37,14 +32,8 @@ function Message({ icon, tone, title, hint, role }: { icon: ReactNode; tone: str
       className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-raised p-6 text-center"
     >
       <span className={cn('mb-1.5 grid size-16 place-items-center rounded-full', tone)}>{icon}</span>
-      <h3 className="flex flex-col text-lg font-semibold">
-        <span>{title.th}</span>
-        <En>{title.en}</En>
-      </h3>
-      <p className="flex max-w-[380px] flex-col text-sm text-tx-2">
-        <span>{hint.th}</span>
-        <span className="text-[12.5px] text-tx-3">{hint.en}</span>
-      </p>
+      <h3 className="text-lg font-semibold">{tx(title)}</h3>
+      <p className="max-w-[380px] text-sm text-tx-2">{tx(hint)}</p>
       {role === 'status' && (
         <span aria-hidden="true" className="mt-1.5 size-[22px] rounded-full border-2 border-accent/30 border-t-accent motion-safe:animate-spin" />
       )}
@@ -180,9 +169,8 @@ export default function CameraModal({ onShots, onClose, onPickInstead }: Props) 
         className="cam-dialog flex w-full max-w-[min(760px,calc((100dvh_-_230px)_*_1.333))] flex-col rounded-card border border-line bg-surface shadow-pop max-sm:h-full max-sm:max-w-none max-sm:rounded-none max-sm:border-0"
       >
         <div className="flex items-start gap-3 px-[18px] pt-[18px] max-sm:px-3 max-sm:pt-3">
-          <h2 id="cam-title" className="flex flex-col text-lg leading-tight font-bold">
-            <span>{t.camTitle.th}</span>
-            <En>{t.camTitle.en}</En>
+          <h2 id="cam-title" className="text-lg leading-tight font-bold">
+            {tx(t.camTitle)}
           </h2>
           <Button ref={closeRef} variant="ghost" size="icon" className="ml-auto" aria-label={bi(t.camClose)} onClick={onClose}>
             <X aria-hidden="true" className="size-5" />
@@ -210,11 +198,10 @@ export default function CameraModal({ onShots, onClose, onPickInstead }: Props) 
               </div>
               <span className="absolute top-2.5 left-2.5 inline-flex min-h-[30px] items-center gap-1.5 rounded-full border border-ok/40 bg-surface/90 px-2.5 py-0.5 text-[13px] font-semibold text-ok">
                 <span aria-hidden="true" className="size-2 rounded-full bg-current motion-safe:animate-api-pulse" />
-                <span>{t.camLive.th}</span>
-                <span className="text-xs font-normal opacity-85">{t.camLive.en}</span>
+                <span>{tx(t.camLive)}</span>
               </span>
               <span className="absolute bottom-3 left-1/2 max-w-[92%] -translate-x-1/2 rounded-full border border-line bg-bg/85 px-3 py-1.5 text-center text-[13px]">
-                {t.camHint.th} · <span className="text-tx-3">{t.camHint.en}</span>
+                {tx(t.camHint)}
               </span>
               {/* White flash per shot; no flash under reduced motion. */}
               {flash > 0 && (
@@ -261,10 +248,10 @@ export default function CameraModal({ onShots, onClose, onPickInstead }: Props) 
               {shots.length > 0 ? (
                 <>
                   {thumb && <img src={thumb} alt="" className="h-[33px] w-11 shrink-0 rounded-md border border-line-2 object-cover" />}
-                  <Bi p={taken} />
+                  <span className="leading-tight">{tx(taken)}</span>
                 </>
               ) : (
-                <En>{bi(t.camNoneYet)}</En>
+                <Muted>{tx(t.camNoneYet)}</Muted>
               )}
             </div>
             <button
@@ -280,10 +267,7 @@ export default function CameraModal({ onShots, onClose, onPickInstead }: Props) 
               />
             </button>
             <Button variant="secondary" className="justify-self-end" onClick={done}>
-              <span className="flex flex-wrap items-baseline gap-x-1.5">
-                <span>{t.camDone.th}</span>
-                <span className="text-[12.5px] font-normal text-tx-3">{t.camDone.en}</span>
-              </span>
+              <span>{tx(t.camDone)}</span>
             </Button>
           </div>
         )}
@@ -293,18 +277,12 @@ export default function CameraModal({ onShots, onClose, onPickInstead }: Props) 
             {state === 'denied' && (
               <Button variant="secondary" onClick={retry}>
                 <RefreshCw aria-hidden="true" className="size-5" />
-                <span className="flex flex-wrap items-baseline gap-x-1.5">
-                  <span>{t.tryAgain.th}</span>
-                  <span className="text-[12.5px] font-normal text-tx-3">{t.tryAgain.en}</span>
-                </span>
+                <span>{tx(t.tryAgain)}</span>
               </Button>
             )}
             <Button onClick={onPickInstead}>
               <Images aria-hidden="true" className="size-5" />
-              <span className="flex flex-wrap items-baseline gap-x-1.5">
-                <span>{t.camPickInstead.th}</span>
-                <span className="text-[12.5px] font-medium text-accent-ink/90">{t.camPickInstead.en}</span>
-              </span>
+              <span>{tx(t.camPickInstead)}</span>
             </Button>
           </div>
         )}

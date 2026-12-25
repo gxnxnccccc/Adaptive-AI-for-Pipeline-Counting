@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthProvider, useAuth } from '@/lib/auth'
 import { NO_EDITS, toggleRemoved } from '@/lib/corrections'
 import { DetectionSessionProvider, useDetectionSession, type SessionPhoto } from '@/lib/detection-session'
+import { setLang } from '@/lib/i18n'
 import Processing from '@/pages/Processing'
 
 vi.mock('@/lib/api', () => ({ uploadImages: vi.fn(), getHealth: vi.fn(() => Promise.resolve(true)) }))
@@ -34,6 +35,7 @@ function renderSession(children: ReactNode = null) {
 }
 
 beforeEach(() => {
+  setLang('en') // the toast text is checked in English
   localStorage.clear()
   sessionStorage.clear()
   localStorage.setItem('spds.operator', 'OP-1')

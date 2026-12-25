@@ -1,5 +1,8 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setLang } from '@/lib/i18n'
 import { buildRecordsQuery, confirmBatch, getDailyStats, getStats, listRecords, uploadImages } from './api'
+
+beforeEach(() => setLang('en')) // error text in this file is checked in English
 
 const rec = (n: number) => ({
   batch_id: `b${n}`,
@@ -113,8 +116,8 @@ describe('uploadImages', () => {
     await expect(uploadImages([file], 'OP')).rejects.toThrow('detector not ready')
   })
 
-  it("maps a network failure (fetch TypeError) to the bilingual can't-reach-API text", async () => {
+  it("maps a network failure (fetch TypeError) to the can't-reach-API text", async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
-    await expect(uploadImages([file], 'OP')).rejects.toThrow("เชื่อมต่อ API ไม่ได้ · Can't reach the API.")
+    await expect(uploadImages([file], 'OP')).rejects.toThrow("Can't reach the API.")
   })
 })

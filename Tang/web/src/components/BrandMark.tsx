@@ -1,8 +1,7 @@
-import { t } from '@/lib/i18n'
+import { t, tx } from '@/lib/i18n'
 
 // SPDS logo (three pipe ends, one counted in pink) and wordmark. The parent sets the flex layout
-// (AppShell wraps it in a home link, Login in a plain div). Subtitle = Thai line + English line,
-// so it never wraps mid-phrase in the 248 px sidebar.
+// (AppShell wraps it in a home link, Login in a plain div). Subtitle in the current language.
 export default function BrandMark({ withSub = true, onDark = false }: { withSub?: boolean; onDark?: boolean }) {
   return (
     <>
@@ -17,10 +16,7 @@ export default function BrandMark({ withSub = true, onDark = false }: { withSub?
           SPDS
         </b>
         {withSub && (
-          <span className={`mt-1 flex flex-col text-[12.5px] leading-tight ${onDark ? 'text-surface/80' : 'text-tx-3'}`}>
-            <span>{t.brandSub.th}</span>
-            <span>{t.brandSub.en}</span>
-          </span>
+          <span className={`mt-1 text-[12.5px] leading-tight ${onDark ? 'text-surface/80' : 'text-tx-3'}`}>{tx(t.brandSub)}</span>
         )}
       </span>
     </>
