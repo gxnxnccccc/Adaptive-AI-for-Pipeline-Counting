@@ -23,7 +23,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - id: meta
-        uses: docker/metadata-action@v5  # also lowercases the image name, which ghcr requires
+        uses: docker/metadata-action@v6  # also lowercases the image name, which ghcr requires
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
