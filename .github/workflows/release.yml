@@ -16,7 +16,7 @@ jobs:
       contents: write  # GitHub Release on tags
       packages: write  # push to ghcr.io
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
