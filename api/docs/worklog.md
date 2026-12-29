@@ -2,6 +2,12 @@
 
 Newest first. Done with Claude Code.
 
+## 2026-12-29
+- **Company package:** `Dockerfile.bundle` adds `best.pt` and `best.json` to the YOLO image, so the whole app is handed over as one `.tar` file (1.35 GB). The normal image stays model-free. Steps: [company package](../../docs/company-package.md). No API code changed.
+- **Model in it:** YOLO26s at 0.45 (Tang's choice; comparison with v8 in [decisions](../../docs/decisions.md)).
+- **Checked:** tester and reviewer PASS. Not verified: loading the file on another computer, and a build of the base image without cache.
+- **Merged:** the API work is in `main` (PR #26 and #29).
+
 ## 2026-12-14
 - **C1:** a model error on one photo no longer loses the upload. The photo gets a fixed `error` text, the others are counted and saved; unreadable files keep their own message (`BadImage`). Contract, guide, future improvements and handoff updated. No field changed.
 - **Checked:** new tests failed before the fix; API 497 (1 skipped), ruff, schema unchanged; real model with one forced failure in 3 photos (in-memory repo). Not pushed.
