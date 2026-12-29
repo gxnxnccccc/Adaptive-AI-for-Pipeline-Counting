@@ -60,3 +60,5 @@ docker build --build-arg YOLO=1 -t spds-yolo .
 docker run -p 127.0.0.1:8000:8000 -e DETECTOR=yolo -e MODEL_PATH=/models/best.pt -v ${PWD}/models:/models:ro spds-yolo
 ```
 `/health` then lists the model as `up`. Without the file the container exits with "model file is missing". Without Docker: `pip install -r requirements-model.txt` in `api/.venv`, then `DETECTOR=yolo`.
+
+To hand the app over as one file with the model inside, see [Company package](../../docs/company-package.md).

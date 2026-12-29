@@ -1,4 +1,4 @@
-# Handoff (2026-12-14)
+# Handoff (2026-12-29)
 
 ## Read first
 1. This file: state, next steps, decisions.
@@ -8,8 +8,9 @@
 When the task needs it: [API contract](../../docs/api-contract.md) and [API guide](../../docs/api-guide.md) (fields), [ml/README.md](../../ml/README.md) (training, entry test), [CI/CD](../../docs/ci-cd.md), [security review](security-review.md), [work log](worklog.md) (history).
 
 ## State
-- Work branch `API` holds the model backup. The pull request into `main` comes from `api-for-main`: the same work without `ml/weights/`. **Do not merge `API` itself into `main`.** After the merge, start new branches from `main`. Both are pushed.
-- Not merged into `main` yet. `main` still has the old `Tang/` folders.
+- The API work is merged into `main` (PR #26 and #29), without `ml/weights/`; the old `Tang/` folders are gone there. Start new branches from `main`.
+- Branch `API` holds the model backup. **Do not merge `API` itself into `main`.**
+- **Company package (2026-12-29):** the app and YOLO26s in one `.tar` file, built with `Dockerfile.bundle` ([how](../../docs/company-package.md)). On branch `tang/company-bundle`, not merged yet. Not verified: loading the file on another computer, and a build of the base image without cache.
 - API 505 tests (1 skipped), entry test 5, demo 121 pass.
 - **Model slot:** `models/best.pt` + `models/best.json` (git-ignored), now YOLO26s at 0.45. New models go in through `ml/promote.py` ([how](../../ml/README.md#put-a-model-in-the-slot)). `/health` lists models as up or down.
 - **Done 2026-12-14:** C1 (a model error costs that photo only), D2 (no location data stored), C5 (remove up to 2,000 boxes), D4 (`torch` pinned). No field changed. Then, from the integration test: `actual_amount` up to 100,000, no `0` confirm when every photo failed, up to 3,000 pipes per photo (removed 500 at a time).
@@ -37,7 +38,7 @@ When the task needs it: [API contract](../../docs/api-contract.md) and [API guid
 Codes are from [Future improvements](../../docs/FUTURE-IMPROVEMENTS.md).
 
 **Mine**
-1. Open the [pull request](https://github.com/gxnxnccccc/Adaptive-AI-for-Pipeline-Counting/compare/main...api-for-main) into `main`; tell everyone that `Tang/...` has moved. The repository owner then requires the `passed` check.
+1. The pull request is merged: tell everyone that `Tang/...` has moved. The repository owner then requires the `passed` check.
 2. Tell the full-stack team about the [integration test](integration-test.md) problems.
 3. Fix the labels in Roboflow from `datasets/label-check/suspicious.csv` (268 photos; the 54 with 50+ missing labels first).
 4. Put 10 or more counted, unstretched phone photos in `samples/` (B3).
@@ -65,7 +66,7 @@ Codes are from [Future improvements](../../docs/FUTURE-IMPROVEMENTS.md).
 6. **AGPL:** still open. A model trained with Ultralytics stays AGPL-3.0; the fallback if the company refuses is RF-DETR (Apache-2.0), which needs a `detector.py` change.
 7. **Problem log (P7):** the work log's "Problems found" tables cover it for now; restore `problem-log.md` from the tag only if the professor needs that file.
 8. **Drafts:** `CLAUDE.md` "How I work" and the `AGENTS.md` skill picks stay as they are.
-9. **Pull request into `main`:** after the real-weights tests, not before. Those are done; the pull request can be opened.
+9. **Pull request into `main`:** after the real-weights tests, not before. Done: merged (PR #26 and #29).
 10. **Black box (2026-12-13):** up to three models. A pipe counts when at least 2 of 3 find it (not an average of the counts). When a fourth arrives, the weakest in the entry test leaves, not the oldest. Build it after the labels are fixed and a third model exists; untested until then. The operator always confirms.
 11. **Model errors (2026-12-14):** per photo, always `200`, also when every photo fails.
 12. **One photo per stack (2026-12-14):** adding up the photos is correct. The app should say so (C3, full-stack).

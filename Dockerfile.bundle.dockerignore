@@ -1,0 +1,4 @@
+# Used instead of .dockerignore when building Dockerfile.bundle: only the model enters the build context.
+*
+!models/best.pt
+!models/best.json

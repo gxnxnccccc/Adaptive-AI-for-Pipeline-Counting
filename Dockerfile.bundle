@@ -1,0 +1,10 @@
+# Company package: the app image plus the model in models/, so it runs from one file (docs/company-package.md).
+#   docker build --build-arg YOLO=1 -t spds-yolo .
+#   docker build -f Dockerfile.bundle -t spds:yolo26s .
+#   docker save spds:yolo26s -o spds-yolo26s.tar
+# The image contains the model: hand it over as a file, never push it to a registry.
+FROM spds-yolo
+COPY --chown=root:root models/best.pt models/best.json /models/
+ENV DETECTOR=yolo MODEL_PATH=/models/best.pt YOLO_OFFLINE=1
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+  CMD python -c "import urllib.request,json,sys; h=json.load(urllib.request.urlopen('http://localhost:8000/health')); sys.exit(0 if h.get('status')=='ok' else 1)"
