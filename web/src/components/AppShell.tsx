@@ -4,6 +4,7 @@ import { ArrowLeft, ChartColumn, LogOut, ScanLine, type LucideIcon } from 'lucid
 import ApiChip, { useApiStatus } from '@/components/ApiChip'
 import BrandMark from '@/components/BrandMark'
 import LangSwitch from '@/components/LangSwitch'
+import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/lib/auth'
 import { useDetectionSession } from '@/lib/detection-session'
@@ -33,7 +34,8 @@ const Muted = ({ children }: { children: string }) => (
 
 function Brand({ withSub }: { withSub: boolean }) {
   return (
-    <Link to="/processing" aria-label={bi(t.home)} className="flex min-h-11 items-center gap-2.5 rounded-control">
+    <Link to="/processing" aria-label={bi(t.home)} className={cn('flex min-h-11 shrink-0 items-center gap-2.5 rounded-control', !withSub && 'max-[374px]:[&>span]:hidden')}>
+      {/* Narrow phone bar: logo only, so the operator ID and the language switch both fit. */}
       <BrandMark withSub={withSub} />
     </Link>
   )
@@ -179,7 +181,11 @@ export default function AppShell() {
               ) : (
                 <span className="mb-1.5 block font-mono text-xs font-medium tracking-[.08em] text-tx-3 uppercase">SPDS / {page.tag}</span>
               )}
-              <h1 className="font-display text-[22px] leading-tight font-semibold text-accent desk:text-[30px]">{tx(page.title)}</h1>
+              <div className="flex items-center gap-4">
+                <h1 className="font-display text-[22px] leading-tight font-semibold text-accent desk:text-[30px]">{tx(page.title)}</h1>
+                {/* Phones get the switch in the top bar instead (display:none keeps this copy out of the a11y tree). */}
+                <LangSwitch className="hidden desk:inline-grid" />
+              </div>
             </div>
           )}
           <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -196,8 +202,6 @@ export default function AppShell() {
             )}
             <div ref={setToolbarSlot} className="contents" />
             <ApiChip status={status} />
-            {/* Phones get the switch in the top bar instead (display:none keeps this copy out of the a11y tree). */}
-            <LangSwitch className="hidden desk:inline-flex" />
           </div>
         </header>
 
