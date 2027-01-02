@@ -6,6 +6,7 @@ import BrandMark from '@/components/BrandMark'
 import LangSwitch from '@/components/LangSwitch'
 import LoginCrew, { prefersReducedMotion, type CrewMood } from '@/components/LoginCrew'
 import { Button } from '@/components/ui/button'
+import WaveDecor from '@/components/WaveDecor'
 import { DEMO_PASSWORD, isValidLogin, useAuth } from '@/lib/auth'
 import { bi, t, tx, useLang, type Pair } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -121,9 +122,7 @@ export default function Login() {
   }
 
   return (
-    <div className="relative flex min-h-dvh flex-col min-[900px]:grid min-[900px]:grid-cols-[minmax(0,1.1fr)_minmax(460px,.9fr)]">
-      {/* Top right of the page: over the blue banner on phones, over the card column on wide screens. */}
-      <LangSwitch className="absolute top-3 right-3 z-10 shadow-card" />
+    <div className="flex min-h-dvh flex-col min-[900px]:grid min-[900px]:grid-cols-[minmax(0,1.1fr)_minmax(460px,.9fr)]">
       <section
         aria-label={bi(t.crewLabel)}
         className="relative flex flex-col gap-3 overflow-hidden bg-accent px-4 pt-4 text-accent-ink min-[900px]:gap-6 min-[900px]:px-10 min-[900px]:pt-8"
@@ -141,9 +140,9 @@ export default function Login() {
 
       <main className="flex flex-1 flex-col items-center justify-center gap-3.5 px-4 pt-5 pb-7">
         <div className="flex w-full max-w-[440px] flex-col gap-4 rounded-card border border-line bg-surface p-5 shadow-card min-[900px]:p-7">
-          <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-center justify-between gap-3">
             <h1 className="font-display text-[28px] leading-tight font-semibold text-accent">{tx(t.login)}</h1>
-            <ApiChip status={status} />
+            <LangSwitch />
           </div>
 
           <div className="flex items-start gap-3 rounded-control bg-pink-soft px-3.5 py-3 text-[15px]">
@@ -298,30 +297,18 @@ export default function Login() {
               </p>
             </div>
 
-            {/* Blob button (Tang 2026-11-24): seigaiha waves (Japanese wave pattern) drift across it, and on hover
-                crimson blobs rise and merge (gooey filter below) to fill it. Decoration is aria-hidden. */}
-            <Button type="submit" size="lg" className="blob-btn w-full" aria-disabled={welcome || undefined}>
-              <span aria-hidden="true" className="blob-btn-blobs">
-                <i />
-                <i />
-                <i />
-                <i />
-              </span>
-              <span aria-hidden="true" className="blob-btn-waves" />
+            {/* Wave button (Tang 2027-01-02): see WaveDecor. Replaces the seigaiha + crimson blob button. */}
+            <Button type="submit" size="lg" className="wave-btn w-full" aria-disabled={welcome || undefined}>
+              <WaveDecor />
               <span className="relative z-[2]">{tx(welcome ? t.welcome : t.login)}</span>
               {welcome ? <Check aria-hidden="true" className="relative z-[2] size-5" /> : <ArrowRight aria-hidden="true" className="relative z-[2] size-5" />}
             </Button>
-            <svg aria-hidden="true" width="0" height="0" className="absolute">
-              <filter id="blob-goo">
-                <feGaussianBlur in="SourceGraphic" stdDeviation="9" result="blur" />
-                <feColorMatrix in="blur" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9" />
-              </filter>
-            </svg>
             <p role="status" data-testid="welcome-status" className="sr-only">
               {welcome ? bi(t.welcome) : ''}
             </p>
           </form>
         </div>
+        <ApiChip status={status} />
         <Muted>{tx(t.loginFoot)}</Muted>
         {/* Build stamp: only in the live (dev) app and wide screens (on phones it floated over the form), tiny in the corner, so an old SPDS window is still easy to spot.
             The built bundle (demo/site, Docker) leaves it out. */}
