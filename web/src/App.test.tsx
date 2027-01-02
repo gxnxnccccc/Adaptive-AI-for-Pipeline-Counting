@@ -154,7 +154,7 @@ describe('AppShell', () => {
   })
 })
 
-// The ไทย | EN switch. AppShell has two copies (phone bar + desktop header, one hidden by CSS): use the first.
+// The ไทย | EN flag switch. AppShell has two copies (phone bar + page title, one hidden by CSS): use the first.
 const langBtn = (name: 'ไทย' | 'English') => screen.getAllByRole('button', { name })[0]
 
 describe('language switch', () => {
@@ -294,7 +294,7 @@ describe('language switch: one visible copy per breakpoint (tester)', () => {
     const groups = screen.getAllByRole('group', { name: SWITCH })
     expect(groups).toHaveLength(2)
     const phone = groups.filter((g) => g.closest('.desk\\:hidden'))
-    const desk = groups.filter((g) => g.classList.contains('hidden') && g.classList.contains('desk:inline-flex'))
+    const desk = groups.filter((g) => g.classList.contains('hidden') && g.classList.contains('desk:inline-grid'))
     expect(phone).toHaveLength(1)
     expect(desk).toHaveLength(1)
     expect(phone[0]).not.toBe(desk[0])
@@ -308,5 +308,12 @@ describe('language switch: one visible copy per breakpoint (tester)', () => {
     expect(groups).toHaveLength(1)
     expect(groups[0]).not.toHaveClass('hidden')
     expect(groups[0].closest('.hidden, .desk\\:hidden')).toBeNull()
+    expect(groups[0].parentElement).toContainElement(screen.getByRole('heading', { level: 1 })) // in the card, beside the title
+  })
+
+  it('/login button: the wave drawing is hidden from screen readers and out of the button name', async () => {
+    await renderAt('/login')
+    expect(screen.getByTestId('wave-decor')).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getByRole('button', { name: /^เข้าสู่ระบบ$/ })).toContainElement(screen.getByTestId('wave-decor'))
   })
 })
