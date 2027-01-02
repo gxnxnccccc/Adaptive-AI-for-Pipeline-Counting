@@ -61,6 +61,21 @@ export function correctedCount(modelCount: number, e: PhotoEdits | undefined): n
   return e ? modelCount - e.removed.length + e.added.length : modelCount
 }
 
+// Number shown on each counted pipe, by pipes[] index (null = removed) and by added[] index. Used by the viewer and the PNG.
+// Kept model boxes first, top to bottom then left to right (by centre); added boxes after, in the order they were added.
+// Highest number = correctedCount. Only the numbers are sorted: pipes[] keeps its order, the corrections payload needs it.
+export function pipeNumbers(pipes: DetectedPipe[], e: PhotoEdits | undefined): { model: (number | null)[]; added: number[] } {
+  const removed = new Set(e?.removed)
+  const kept = pipes.flatMap((p, i) => {
+    const { x, y, w, h } = toRect(p.box)
+    return removed.has(i) ? [] : [{ i, cx: x + w / 2, cy: y + h / 2 }]
+  })
+  kept.sort((a, b) => a.cy - b.cy || a.cx - b.cx)
+  const model: (number | null)[] = pipes.map(() => null)
+  kept.forEach((k, rank) => (model[k.i] = rank + 1))
+  return { model, added: (e?.added ?? []).map((_, j) => kept.length + j + 1) }
+}
+
 function median(ns: number[]): number {
   const s = [...ns].sort((a, b) => a - b)
   const m = s.length >> 1

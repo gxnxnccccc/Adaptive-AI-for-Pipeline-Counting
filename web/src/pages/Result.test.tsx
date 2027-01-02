@@ -157,6 +157,43 @@ describe('Result viewer card', () => {
     expect(viewer().querySelectorAll('.box-faded')).toHaveLength(0)
   })
 
+  it('pipe numbers: on by default, never on thumbnails; the button also decides what the PNG gets', async () => {
+    const { user } = await openResult()
+    const btn = () => screen.getByRole('button', { name: 'Show pipe numbers' })
+    const numbers = (name?: RegExp) => [...viewer(name).querySelectorAll('text')].map((n) => n.textContent)
+    const save = () => user.click(screen.getByRole('button', { name: /Save result PNG/ }))
+    const pngFlag = () => vi.mocked(renderAnnotatedPng).mock.lastCall?.[3]
+
+    expect(btn()).toHaveAttribute('aria-pressed', 'true')
+    expect(numbers()).toEqual(['1', '2'])
+    expect(thumbs().flatMap((b) => [...b.querySelectorAll('svg text')])).toHaveLength(0)
+    await save()
+    expect(pngFlag()).toBe(true)
+
+    await user.click(btn())
+    expect(btn()).toHaveAttribute('aria-pressed', 'false')
+    expect(numbers()).toEqual([])
+    await save()
+    expect(pngFlag()).toBe(false)
+
+    await user.click(thumbs()[1]) // kept while switching photos
+    expect(btn()).toHaveAttribute('aria-pressed', 'false')
+    expect(numbers(/^b\.jpg/)).toEqual([])
+    await user.click(thumbs()[2]) // failed photo: no button
+    expect(screen.queryByRole('button', { name: 'Show pipe numbers' })).not.toBeInTheDocument()
+  })
+
+  it('the highest pipe number follows the corrected count after each tap', async () => {
+    await openResult()
+    const last = () => Math.max(...[...viewer().querySelectorAll('text')].map((n) => Number(n.textContent)))
+    tap(80, 80) // add
+    expect(last()).toBe(3)
+    expect(count()).toHaveTextContent('3')
+    tap(20, 20) // remove a model box
+    expect(last()).toBe(2)
+    expect(count()).toHaveTextContent('2')
+  })
+
   describe('zoom + shortcuts', () => {
     const vb = () => viewer().getAttribute('viewBox')
     const level = () => screen.getByTestId('zoom-level')

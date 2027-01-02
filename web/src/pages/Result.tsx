@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router'
-import { Crop, Download, Eye, FileX, Info, Maximize, Trash2, TriangleAlert, Undo2, ZoomIn, ZoomOut } from 'lucide-react'
+import { Crop, Download, Eye, FileX, Hash, Info, Maximize, Trash2, TriangleAlert, Undo2, ZoomIn, ZoomOut } from 'lucide-react'
 import ConfirmPanel, { type ConfirmSubmit } from '@/components/ConfirmPanel'
 import PhotoStrip from '@/components/PhotoStrip'
 import PhotoViewer, { BoxLegend, viewBoxFor, type View } from '@/components/PhotoViewer'
@@ -95,6 +95,7 @@ export default function Result() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [view, setView] = useState<View>('crop')
   const [focusLow, setFocusLow] = useState(false)
+  const [showNumbers, setShowNumbers] = useState(true) // viewer and result PNG
   // Zoom + "next box to check" belong to one photo in one view: both reset when either changes.
   const [zoom, setZoom] = useState<Zoom | null>(null)
   const [current, setCurrent] = useState<number | null>(null)
@@ -194,7 +195,7 @@ export default function Result() {
     setMsg(null)
     try {
       const file = `${baseName(name)}_result.png`
-      downloadBlob(await renderAnnotatedPng(p.upload, p.result.pipes, e), file)
+      downloadBlob(await renderAnnotatedPng(p.upload, p.result.pipes, e, showNumbers), file)
       setMsg({ text: t.downloaded(file) })
     } catch (err) {
       setMsg({ text: err instanceof Error ? err.message : String(err), err: true })
@@ -261,6 +262,17 @@ export default function Result() {
                 </span>
               </button>
             )}
+            {!failed && (
+              <button
+                type="button"
+                aria-pressed={showNumbers}
+                onClick={() => setShowNumbers((s) => !s)}
+                className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border border-accent/40 bg-accent/12 px-3 text-[13px] font-semibold text-accent hover:bg-accent/20 aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-surface"
+              >
+                <Hash aria-hidden="true" className="size-4" />
+                <span>{tx(t.showNumbers)}</span>
+              </button>
+            )}
           </div>
           {!failed && (
             <div role="group" aria-label={bi(t.photoView)} className="inline-flex rounded-xl border border-line bg-bg p-[3px]">
@@ -300,6 +312,7 @@ export default function Result() {
               onPick={failed || locked ? undefined : (pt) => setEdits(p.id, applyPick(p, e, pt))}
               readOnly={failed || locked}
               focusLow={focusLow && toCheck > 0}
+              showNumbers={showNumbers && !failed}
               zoom={zoom}
               onZoom={canEdit ? (z) => setZoom(z) : undefined}
               current={current}

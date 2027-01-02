@@ -96,6 +96,37 @@ describe('PhotoViewer', () => {
     fireEvent.click(svg, { clientX: 200, clientY: 200 })
     expect(onPick).not.toHaveBeenCalled()
   })
+
+  describe('pipe numbers', () => {
+    const edits = addBox(toggleRemoved(NO_EDITS, 0), [400, 100, 50, 50])
+    const numbers = (c: HTMLElement) => [...c.querySelectorAll('text')]
+
+    it('are drawn only with showNumbers: kept boxes, then added ones, none on a removed box', () => {
+      const { container, rerender } = render(<PhotoViewer src="x.jpg" width={800} height={600} pipes={pipes} edits={edits} />)
+      expect(numbers(container)).toHaveLength(0)
+      rerender(<PhotoViewer src="x.jpg" width={800} height={600} pipes={pipes} edits={edits} showNumbers />)
+      expect(numbers(container).map((n) => [n.textContent, n.getAttribute('x')])).toEqual([
+        ['1', '225'],
+        ['2', '325'],
+        ['3', '425'],
+      ])
+      expect(numbers(container)[0].parentElement).toHaveAttribute('text-anchor', 'middle') // x is the box centre
+    })
+
+    it('never catch a tap and are hidden from screen readers', () => {
+      const { container } = render(<PhotoViewer src="x.jpg" width={800} height={600} pipes={pipes} edits={edits} showNumbers />)
+      const group = numbers(container)[0].parentElement!
+      expect(group).toHaveClass('pointer-events-none')
+      expect(group).toHaveAttribute('aria-hidden', 'true')
+    })
+
+    it('fade together with their box in focusLow mode', () => {
+      const { container } = render(
+        <PhotoViewer src="x.jpg" width={800} height={600} pipes={pipes} edits={edits} showNumbers focusLow />,
+      )
+      expect(numbers(container).map((n) => n.classList.contains('opacity-20'))).toEqual([false, true, false])
+    })
+  })
 })
 
 describe('BoxLegend', () => {
