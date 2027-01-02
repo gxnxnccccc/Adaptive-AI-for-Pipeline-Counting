@@ -18,7 +18,25 @@ type Props = {
 export const canUseLiveCamera = () => typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia
 
 const JPEG_QUALITY = 0.92
+// Without a size the browser may give only 640x480, far too small for big loads (docs/problem-log.md 2027-01-02).
+// 4:3 like phone sensors; the upload is shrunk later (compress.ts). Ideal only, no min/exact: a small webcam still opens.
+// Asked on the open track, not in getUserMedia: there the size competes with facingMode and can pick another lens or the front camera.
+const SIZE = { width: { ideal: 4096 }, height: { ideal: 3072 } }
+const SIZE_WAIT_MS = 2000
 const stopAll = (s: MediaStream | null) => s?.getTracks().forEach((tr) => tr.stop())
+
+// Best effort: refused, not supported or too slow = the camera keeps its default size. Never throws, never hangs.
+async function askLargeSize(s: MediaStream) {
+  let timer: number | undefined
+  const tooSlow = new Promise((res) => (timer = window.setTimeout(res, SIZE_WAIT_MS)))
+  try {
+    await Promise.race([s.getVideoTracks()[0]?.applyConstraints?.(SIZE), tooSlow])
+  } catch {
+    // default size
+  } finally {
+    window.clearTimeout(timer)
+  }
+}
 
 // Small grey caption ("No photos yet"). Not a translation line.
 const Muted = ({ children }: { children: ReactNode }) => (
@@ -47,6 +65,10 @@ export default function CameraModal({ onShots, onClose, onPickInstead }: Props) 
   const [shots, setShots] = useState<File[]>([])
   const [thumb, setThumb] = useState<string | null>(null)
   const [flash, setFlash] = useState(0)
+  // A shot is being exported (a large one takes a moment). The ref stops a second tap in the same tick, the state is for the UI.
+  const [busy, setBusy] = useState(false)
+  const busyRef = useRef(false)
+  const closedRef = useRef(false)
 
   const dialogRef = useRef<HTMLDivElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
@@ -58,26 +80,46 @@ export default function CameraModal({ onShots, onClose, onPickInstead }: Props) 
   useEffect(() => {
     if (!canUseLiveCamera()) return
     let cancelled = false
-    let stream: MediaStream | null = null
-    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false }).then(
-      (s) => {
-        if (cancelled) return stopAll(s) // closed while the browser prompt was open
-        stream = s
-        const v = videoRef.current
-        if (v) {
-          v.srcObject = s
-          v.play?.()?.catch(() => {}) // autoPlay covers it; play() can reject if interrupted
-        }
-        setState('live')
-      },
-      (e: unknown) => {
+    let stream: MediaStream | null = null // always the newest one
+    const listeners = new AbortController()
+
+    async function open(askSize: boolean) {
+      let s: MediaStream
+      try {
+        s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
+      } catch (e) {
         if (cancelled) return
         const name = e instanceof Error || e instanceof DOMException ? e.name : ''
         setState(name === 'NotAllowedError' || name === 'SecurityError' ? 'denied' : 'none')
-      },
-    )
+        return
+      }
+      if (cancelled) return stopAll(s) // closed while the browser prompt was open
+      stream = s
+      if (askSize) await askLargeSize(s) // before attaching, so the video never shows (or shoots) a small first frame
+      if (cancelled) return // closed meanwhile: the cleanup has stopped the tracks
+
+      const v = videoRef.current
+      const track = s.getVideoTracks()[0]
+      // The browser ended the track. Chromium does that when the restart at the new size fails, sometimes late:
+      // open once more without a size. That one ending too = no camera, so this never loops.
+      const lost = () => {
+        stopAll(s)
+        if (v) v.srcObject = null
+        setState(askSize ? 'asking' : 'none')
+        if (askSize) void open(false)
+      }
+      if (track?.readyState === 'ended') return lost()
+      track?.addEventListener('ended', lost, { once: true, signal: listeners.signal }) // our own stop() fires no event
+      if (v) {
+        v.srcObject = s
+        v.play?.()?.catch(() => {}) // autoPlay covers it; play() can reject if interrupted
+      }
+      setState('live')
+    }
+    void open(true)
     return () => {
       cancelled = true
+      listeners.abort()
       stopAll(stream)
     }
   }, [attempt])
@@ -85,7 +127,9 @@ export default function CameraModal({ onShots, onClose, onPickInstead }: Props) 
   // Focus goes back to whatever opened the modal (the Open camera button).
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null
+    closedRef.current = false // StrictMode runs the cleanup once, then this again
     return () => {
+      closedRef.current = true
       opener?.focus?.()
       if (thumbRef.current) URL.revokeObjectURL(thumbRef.current)
     }
@@ -119,22 +163,57 @@ export default function CameraModal({ onShots, onClose, onPickInstead }: Props) 
 
   async function capture() {
     const v = videoRef.current
-    if (!v || !v.videoWidth || !v.videoHeight) return // no frame yet
+    if (busyRef.current || !v || !v.videoWidth || !v.videoHeight) return // still exporting, or no frame yet
+    // Camera lost: the video can still show its last frame, which would be a stale shot.
+    if ((v.srcObject as MediaStream | null)?.getVideoTracks()[0]?.readyState !== 'live') return
+    busyRef.current = true
+    setBusy(true)
     const canvas = document.createElement('canvas')
-    canvas.width = v.videoWidth
-    canvas.height = v.videoHeight
-    canvas.getContext('2d')?.drawImage(v, 0, 0, canvas.width, canvas.height)
-    const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/jpeg', JPEG_QUALITY))
-    if (!blob) return
-    const file = new File([blob], `camera-${Date.now()}.jpg`, { type: 'image/jpeg' })
-    if (thumbRef.current) URL.revokeObjectURL(thumbRef.current)
-    thumbRef.current = URL.createObjectURL(file)
-    setThumb(thumbRef.current)
-    setShots((prev) => [...prev, file])
-    setFlash((n) => n + 1)
+    try {
+      canvas.width = v.videoWidth
+      canvas.height = v.videoHeight
+      const ctx = canvas.getContext('2d')
+      if (!ctx) return // no blank shot
+      ctx.drawImage(v, 0, 0, canvas.width, canvas.height)
+      const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/jpeg', JPEG_QUALITY))
+      if (!blob || closedRef.current) return // closed meanwhile: a thumbnail URL made now would never be revoked
+      const file = new File([blob], `camera-${Date.now()}.jpg`, { type: 'image/jpeg' })
+      if (thumbRef.current) URL.revokeObjectURL(thumbRef.current)
+      thumbRef.current = URL.createObjectURL(file)
+      setThumb(thumbRef.current)
+      setShots((prev) => [...prev, file])
+      setFlash((n) => n + 1)
+    } catch {
+      // Could not draw or export: no shot, same as a null blob.
+    } finally {
+      canvas.width = canvas.height = 0 // free the pixels now, as in compress.ts: a shot can be about 12 MP
+      busyRef.current = false
+      setBusy(false)
+    }
   }
 
-  const done = () => (shots.length ? onShots(shots) : onClose())
+  // `busy` too, not only the ref: it changes in the same render as `shots`, so Done never sees the list without the new shot.
+  const done = () => {
+    if (busy || busyRef.current) return
+    if (shots.length) onShots(shots)
+    else onClose()
+  }
+  // The camera can be lost after some shots: hand those over first, this button must not drop them.
+  const pickInstead = () => {
+    if (busy || busyRef.current) return
+    if (shots.length) onShots(shots)
+    onPickInstead()
+  }
+  const doneBtn = (
+    <Button
+      variant="secondary"
+      className="justify-self-end aria-disabled:cursor-not-allowed aria-disabled:opacity-45"
+      aria-disabled={busy || undefined}
+      onClick={done}
+    >
+      <span>{tx(t.camDone)}</span>
+    </Button>
+  )
   const retry = () => {
     setState('asking')
     setAttempt((n) => n + 1)
@@ -258,17 +337,17 @@ export default function CameraModal({ onShots, onClose, onPickInstead }: Props) 
               ref={shutterRef}
               type="button"
               aria-label={bi(t.camCapture)}
+              // aria-disabled, not disabled: a disabled button drops the focus and leaves the focus trap.
+              aria-disabled={busy || undefined}
               onClick={capture}
-              className="group grid size-[72px] cursor-pointer place-items-center rounded-full border-4 border-tx bg-transparent p-0"
+              className="group grid size-[72px] cursor-pointer place-items-center rounded-full border-4 border-tx bg-transparent p-0 aria-disabled:cursor-not-allowed aria-disabled:opacity-45"
             >
               <span
                 aria-hidden="true"
                 className="size-[54px] rounded-full bg-tx transition-transform duration-100 group-active:scale-90 motion-reduce:transition-none"
               />
             </button>
-            <Button variant="secondary" className="justify-self-end" onClick={done}>
-              <span>{tx(t.camDone)}</span>
-            </Button>
+            {doneBtn}
           </div>
         )}
 
@@ -280,7 +359,12 @@ export default function CameraModal({ onShots, onClose, onPickInstead }: Props) 
                 <span>{tx(t.tryAgain)}</span>
               </Button>
             )}
-            <Button onClick={onPickInstead}>
+            {shots.length > 0 && doneBtn}
+            <Button
+              className="aria-disabled:cursor-not-allowed aria-disabled:opacity-45"
+              aria-disabled={busy || undefined}
+              onClick={pickInstead}
+            >
               <Images aria-hidden="true" className="size-5" />
               <span>{tx(t.camPickInstead)}</span>
             </Button>
