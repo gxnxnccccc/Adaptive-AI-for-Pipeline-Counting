@@ -10,6 +10,7 @@ import {
   hasEdits,
   hitTest,
   medianSize,
+  pipeNumbers,
   toCorrections,
   toggleRemoved,
   totals,
@@ -107,6 +108,45 @@ describe('hasEdits / correctedCount', () => {
     const e = addBox(addBox(toggleRemoved(NO_EDITS, 0), [0, 0, 1, 1]), [2, 2, 1, 1])
     expect(correctedCount(44, e)).toBe(45)
     expect(correctedCount(44, undefined)).toBe(44)
+  })
+})
+
+describe('pipeNumbers', () => {
+  // Detection order is not reading order: bottom, top right, top left, middle.
+  const pipes = [pipe([0, 80, 10, 10]), pipe([50, 0, 10, 10]), pipe([0, 0, 10, 10]), pipe([0, 40, 10, 10])]
+
+  it('numbers model boxes by centre y, then centre x, whatever order they arrive in', () => {
+    expect(pipeNumbers(pipes, undefined)).toEqual({ model: [4, 2, 1, 3], added: [] })
+  })
+
+  it('sorts by the box centre, not its top-left corner', () => {
+    // Tall box starts higher (y 0) but its centre (50) is below the small one's (15).
+    expect(pipeNumbers([pipe([0, 0, 10, 100]), pipe([20, 10, 10, 10])], NO_EDITS).model).toEqual([2, 1])
+  })
+
+  it('skips removed boxes without leaving a gap; added boxes come last, in the order they were added', () => {
+    let e = toggleRemoved(NO_EDITS, 1)
+    e = addBox(addBox(e, [90, 90, 10, 10]), [0, 0, 10, 10])
+    const n = pipeNumbers(pipes, e)
+    expect(n).toEqual({ model: [3, null, 1, 2], added: [4, 5] })
+    expect(Math.max(...n.added)).toBe(correctedCount(pipes.length, e))
+  })
+
+  it('highest number = corrected count, each number used once (3000 boxes)', () => {
+    const many = Array.from({ length: 3000 }, (_, i) => pipe([(i * 7919) % 4000, (i * 104729) % 3000, 20, 20]))
+    const e: PhotoEdits = { removed: many.flatMap((_, i) => (i % 3 === 0 ? [i] : [])), added: [[1, 1, 9, 9]], history: [] }
+    const { model, added } = pipeNumbers(many, e)
+    const all = [...model.filter((n) => n !== null), ...added].sort((a, b) => a - b)
+    expect(all).toEqual(Array.from({ length: correctedCount(3000, e) }, (_, i) => i + 1))
+  })
+
+  it('does not reorder or change its input', () => {
+    const before = structuredClone(pipes)
+    const e = addBox(toggleRemoved(NO_EDITS, 2), [5, 5, 5, 5])
+    const editsBefore = structuredClone(e)
+    pipeNumbers(pipes, e)
+    expect(pipes).toEqual(before)
+    expect(e).toEqual(editsBefore)
   })
 })
 

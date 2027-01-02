@@ -1,5 +1,6 @@
-import { useEffect, useRef, type MouseEvent, type PointerEvent } from 'react'
-import type { Point, PhotoEdits } from '@/lib/corrections'
+import { memo, useEffect, useRef, type MouseEvent, type PointerEvent } from 'react'
+import { NUMBER_FILL, NUMBER_OUTLINE, numberLabel } from '@/lib/annotate'
+import { pipeNumbers, type Point, type PhotoEdits } from '@/lib/corrections'
 import { toRect, type Box, type DetectedPipe } from '@/lib/detection'
 import { bi, t, tx, type Pair } from '@/lib/i18n'
 import { panBy, zoomAt, zoomedViewBox, type Zoom } from '@/lib/zoom'
@@ -57,6 +58,8 @@ type Props = {
   // "Show only boxes to check": confident boxes fade out (still there and still tappable), so the
   // low-confidence ones stand out. Faded, not hidden, so a tap never hits a box you can't see.
   focusLow?: boolean
+  // A number on every counted pipe (corrections.pipeNumbers). Off by default, so thumbnails have none.
+  showNumbers?: boolean
   // Zoom inside the current view (crop or full). With onZoom: drag pans, Ctrl/⌘ + wheel or a trackpad pinch zooms.
   zoom?: Zoom | null
   onZoom?: (z: Zoom | null) => void
@@ -89,6 +92,7 @@ export default function PhotoViewer({
   onPick,
   readOnly = false,
   focusLow = false,
+  showNumbers = false,
   zoom = null,
   onZoom,
   current = null,
@@ -209,9 +213,39 @@ export default function PhotoViewer({
           />
         )
       })}
+      {showNumbers && <PipeNumbers pipes={pipes} edits={edits} focusLow={focusLow} />}
     </svg>
   )
 }
+
+// Font size is in image pixels, so numbers grow with the zoom. memo: zoom and pan do not redo up to 3000 numbers.
+const PipeNumbers = memo(function PipeNumbers({ pipes, edits, focusLow }: Pick<Props, 'pipes' | 'edits' | 'focusLow'>) {
+  const { model, added } = pipeNumbers(pipes, edits)
+  const text = (key: string, box: Box, n: number | null, faded = false) => {
+    if (n == null) return null
+    const { x, y, size, outline } = numberLabel(box, n)
+    return (
+      <text key={key} x={x} y={y} fontSize={size} strokeWidth={outline} className={faded ? 'opacity-20' : undefined}>
+        {n}
+      </text>
+    )
+  }
+  return (
+    <g
+      aria-hidden="true"
+      className="pointer-events-none font-mono font-bold"
+      textAnchor="middle"
+      fill={NUMBER_FILL}
+      stroke={NUMBER_OUTLINE}
+      strokeLinejoin="round"
+      paintOrder="stroke"
+      textRendering="geometricPrecision" // else tiny digits are rounded up to whole px and spill out of the box
+    >
+      {pipes.map((p, i) => text(`${i}`, p.box, model[i], focusLow && !p.lowConfidence))}
+      {edits?.added.map((b, j) => text(`a${j}`, b, added[j]))}
+    </g>
+  )
+})
 
 // Pink ring around the box picked by "next box to check", a little outside it so the box style stays visible.
 function CurrentRing({ box }: { box: Box }) {

@@ -52,3 +52,16 @@ UI: 4-page dark UI (Login, Processing, Result, Dashboard) complete and verified 
   - Web: check by eye that the `LOW_CONFIDENCE` 0.5 "review this pipe" highlight shows on real-model pipes at 0.25-0.5 (they exist, min 0.28); agree the number (api-contract OPEN)
   - API: optional retry on 5xx from Supabase (a Supabase restart gave 526/544 once, problem log 2026-12-15)
 - [x] Language switch TH/EN, top right, every page (Tang's request 2026-12-22; done 2026-12-25: web tests 264/264, all 4 pages checked in the browser in both languages)
+- Pipe numbers follow-ups (found 2027-01-02; no plan yet):
+  - Web: phone pages scroll sideways by 6 px at 375 px width, from the nav decoration `.glass-blobs` (`web/src/index.css:264`, inset -6px); existed before the pipe numbers change
+  - Web: the zoom control covers a few pipe numbers at the bottom right at 100% zoom
+- In-app live camera follow-ups (found 2027-01-02; no plan yet):
+  - Web: with the phone held sideways (812x375) the preview is only about 154x115 px and the hint covers most of it; "1 taken" is hidden behind the shutter
+  - Web: with the phone upright the preview crops the sides, so the photo contains more than the user sees
+  - Web: a failed camera shot gives no message
+  - Web: no warning when the camera stays at a low resolution (the phone refuses the large size or needs over 2 s; or the camera was lost and reopened, e.g. unplugged or taken by another app, and stays at its default size for the rest of that camera session), so a big load could still be undercounted
+  - Web: when handed-over shots already fill the 10-photo limit, "Choose photos instead" still opens the picker, and anything picked is ignored without a message
+  - Web: when the camera is lost, keyboard focus moves to Close, so a keyboard user pressing Space on the shutter could close the camera and lose the shots
+  - Test: no automated test runs the real `CameraModal` inside `DropZone`; the "shots, then picker" order passed in a browser run on 2027-01-02
+  - Web: the "no camera" screen does not say how many shots are kept (show "2 taken" there too)
+  - Real-phone check over https, one Android + one iPhone: normal rear lens, photo about 3000 px or more on the long side, smooth preview, correct rotation, live picture not black, camera blocked or lost mid-session

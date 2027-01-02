@@ -1,5 +1,7 @@
 // Resize + JPEG-compress a photo in the browser before upload (never send the raw full-size file).
-export const MAX_SIDE = 2048
+// 3072, not 2048: at 2048 + JPEG 0.8 YOLO26s lost over 80 pipes on the biggest load (624 vs 707 in the app, original file 710).
+// Costs about 0.8-0.9 MB per photo instead of 0.4-0.5. Do not lower it for file size alone: docs/problem-log.md 2027-01-02.
+export const MAX_SIDE = 3072
 export const JPEG_QUALITY = 0.8
 
 // Long side capped at maxSide, aspect kept, never upscaled, at least 1px.
@@ -30,7 +32,9 @@ export async function compressImage(file: File, opts: { maxSide?: number; qualit
   bmp.close?.()
   const blob = await new Promise<Blob>((resolve, reject) =>
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('JPEG export failed'))), 'image/jpeg', opts.quality ?? JPEG_QUALITY),
-  )
+  ).finally(() => {
+    canvas.width = canvas.height = 0 // free the pixels now: 10 large photos can hit the canvas memory limit on iPhones
+  })
   const originalBytes = file.size
   if (blob.size >= originalBytes) return { file, originalBytes, compressedBytes: originalBytes, ...natural }
   const name = file.name.replace(/\.[^.]*$/, '') + '.jpg'

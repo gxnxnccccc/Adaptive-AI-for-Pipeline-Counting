@@ -8,14 +8,19 @@ afterEach(() => {
 
 describe('targetSize', () => {
   it('scales the long side down to maxSide and keeps aspect', () => {
-    expect(targetSize(4000, 3000)).toEqual({ width: 2048, height: 1536 })
-    expect(targetSize(3000, 4000)).toEqual({ width: 1536, height: 2048 })
+    expect(targetSize(4000, 3000)).toEqual({ width: 3072, height: 2304 })
+    expect(targetSize(3000, 4000)).toEqual({ width: 2304, height: 3072 })
     expect(targetSize(1000, 500, 400)).toEqual({ width: 400, height: 200 })
   })
 
   it('never upscales', () => {
     expect(targetSize(800, 600)).toEqual({ width: 800, height: 600 })
-    expect(targetSize(2048, 100)).toEqual({ width: 2048, height: 100 })
+    expect(targetSize(3072, 100)).toEqual({ width: 3072, height: 100 })
+  })
+
+  it('does not shrink a 2048-3072 px photo (the model loses pipes on big loads below that)', () => {
+    expect(targetSize(2049, 1500)).toEqual({ width: 2049, height: 1500 })
+    expect(targetSize(1920, 2560)).toEqual({ width: 1920, height: 2560 })
   })
 
   it('rounds to whole pixels and never returns 0', () => {
@@ -50,7 +55,7 @@ describe('compressImage', () => {
 
     const out = await compressImage(original)
 
-    expect(ctx.drawImage).toHaveBeenCalledWith(expect.anything(), 0, 0, 2048, 1536)
+    expect(ctx.drawImage).toHaveBeenCalledWith(expect.anything(), 0, 0, 3072, 2304)
     expect(toBlob).toHaveBeenCalledWith(expect.any(Function), 'image/jpeg', 0.8)
     expect(out.file.name).toBe('yard.photo.jpg')
     expect(out.file.type).toBe('image/jpeg')
@@ -61,7 +66,21 @@ describe('compressImage', () => {
   it('returns the natural size of the compressed file', async () => {
     stubCanvas(300)
     const out = await compressImage(new File([new Uint8Array(1000)], 'a.png'))
-    expect(out).toMatchObject({ width: 2048, height: 1536 })
+    expect(out).toMatchObject({ width: 3072, height: 2304 })
+  })
+
+  it('releases the canvas after the export, without changing the returned size', async () => {
+    const { toBlob } = stubCanvas(300)
+    let during: number[] = []
+    toBlob.mockImplementation(function (this: HTMLCanvasElement, cb) {
+      during = [this.width, this.height]
+      cb(new Blob([new Uint8Array(300)], { type: 'image/jpeg' }))
+    })
+    const out = await compressImage(new File([new Uint8Array(1000)], 'a.png'))
+    const canvas = toBlob.mock.contexts[0] as HTMLCanvasElement
+    expect(during).toEqual([3072, 2304]) // not released too early
+    expect([canvas.width, canvas.height]).toEqual([0, 0])
+    expect(out).toMatchObject({ width: 3072, height: 2304, compressedBytes: 300 })
   })
 
   it('passes maxSide and quality options through', async () => {
@@ -88,9 +107,11 @@ describe('compressImage', () => {
     expect(out).toMatchObject({ width: 4000, height: 3000 })
   })
 
-  it('rejects when JPEG export fails', async () => {
-    stubCanvas(0)
-    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((cb) => cb(null))
-    await expect(compressImage(new File(['x'], 'a.jpg'))).rejects.toThrow()
+  it('rejects when JPEG export fails, and still releases the canvas', async () => {
+    const { toBlob } = stubCanvas(0)
+    toBlob.mockImplementation((cb) => cb(null))
+    await expect(compressImage(new File(['x'], 'a.jpg'))).rejects.toThrow('JPEG export failed')
+    const canvas = toBlob.mock.contexts[0] as HTMLCanvasElement
+    expect([canvas.width, canvas.height]).toEqual([0, 0])
   })
 })

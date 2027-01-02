@@ -14,6 +14,8 @@ docker save spds:yolo26s -o spds-yolo26s.tar
 ```
 Always run all three, in order. The second command packages whatever local image is tagged `spds-yolo`, so skipping the first one ships an old app.
 
+Rebuild the package after every web change. Packages built before 2027-01-02 undercount very big loads ([problem log](problem-log.md), 2027-01-02).
+
 Name the tag and the file after the model you put in. `yolo26s` is the example here; the model's name is in `best.json`.
 
 Hand over the `.tar` directly. Do not commit it, and do not push the image to a registry: the model is inside.

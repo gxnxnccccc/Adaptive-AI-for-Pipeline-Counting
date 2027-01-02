@@ -204,6 +204,7 @@ export const t = {
   exportCsvFailed: { th: 'ดาวน์โหลด CSV ไม่สำเร็จ', en: 'CSV export failed' },
   capsLockOn: { th: 'Caps Lock เปิดอยู่', en: 'Caps Lock is on' },
   onlyToCheck: { th: 'ดูเฉพาะ', en: 'show only' },
+  showNumbers: { th: 'แสดงหมายเลขท่อ', en: 'Show pipe numbers' },
   zoom: { th: 'ซูม', en: 'Zoom' },
   zoomIn: { th: 'ซูมเข้า', en: 'Zoom in' },
   zoomOut: { th: 'ซูมออก', en: 'Zoom out' },
