@@ -9,7 +9,7 @@ where id = 'BATCH_ID_HERE';
 -- 2. Images. Expect: -Count + 1 rows; the last one (the non-image file) has error set and model_count 0; excluded = false on all.
 --    Good photos: storage_path = batches/<batch_id>/<id>.<ext>, stored_bytes set. With STORE_FORMAT=jpeg (default,
 --    quality STORE_QUALITY=80) a full-size camera photo is re-encoded: stored_bytes < original_bytes and ext = jpg.
---    A photo that is already small/compressed (e.g. the web's 2048 px JPEG 0.8) may hit the keep rule: re-encode not
+--    A photo that is already small/compressed (e.g. the web's 3072 px JPEG 0.8) may hit the keep rule: re-encode not
 --    smaller -> stored_bytes = original_bytes and the original ext (jpg | png | webp). STORE_FORMAT=original: always the keep case.
 --    Non-image file: storage_path and stored_bytes null.
 select id, position, filename, original_bytes, model_count, mean_confidence, brightness, error, excluded,

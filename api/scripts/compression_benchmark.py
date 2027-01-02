@@ -54,7 +54,9 @@ LIMITS = """\
 
 
 def target_size(width: int, height: int, max_side: int = 2048) -> tuple[int, int]:
-    """Same rule as targetSize in web/src/lib/compress.ts (floor(x + 0.5) = JS Math.round)."""
+    """Same formula as targetSize in web/src/lib/compress.ts (floor(x + 0.5) = JS Math.round).
+
+    The default stays at the old 2048: the published results used it (the web sends 3072 since 2027-01-02)."""
     scale = min(1, max_side / max(width, height))
     return max(1, math.floor(width * scale + 0.5)), max(1, math.floor(height * scale + 0.5))
 
