@@ -27,7 +27,7 @@ Apps never talk to Supabase directly for writes. Everything goes through FastAPI
 | Dialog / toast | hand-rolled ConfirmDialog + Toast | no shadcn AlertDialog / sonner deps for 2 small components | shadcn AlertDialog, sonner |
 | Web state/data | TanStack Query | upload status, retries, caching | fetch + useState |
 | Camera/upload | `<input type="file" accept="image/*" capture multiple>` | every phone browser, multi-image (P3) | `getUserMedia` (later, live guidance P1) |
-| Client compression | canvas -> JPEG (quality 0.8, long side 2048 px) resize before upload; the phone file is sent unchanged if the JPEG is not smaller | smaller uploads on factory Wi-Fi (P5) | browser-image-compression |
+| Client compression | canvas -> JPEG (quality 0.8, long side 3072 px) resize before upload; the phone file is sent unchanged if the JPEG is not smaller | smaller uploads on factory Wi-Fi (P5) | browser-image-compression |
 | Pre-capture guidance v1 | brightness (mean pixel) + blur (edge variance) on a small canvas copy | no ML needed | OpenCV.js |
 | API | FastAPI + Pydantic | same language as the model team, auto docs at `/docs` | Node |
 | DB + storage | **Supabase** (Postgres + Storage), `supabase-py` from FastAPI | one service, real SQL for the report, dashboard to show the professor, MCP connector for Claude Code | Firebase |

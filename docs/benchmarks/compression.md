@@ -2,6 +2,8 @@
 
 Note: 5 phone photos of real pipe loads (3 at 3060x4080, 2 at 1108x1477). Re-saved copies, NOT camera originals (camera Exif empty). Tang 2026-12-11: close C6 with these; limitation stated in the report.
 
+Note 2027-01-02: the web upload is now 3072 px. The results below are for the old setting (2048 px).
+
 Date: 2026-12-11, OpenCV 5.0.0, numpy 2.5.4
 
 Photos: 5, skipped files: 0
